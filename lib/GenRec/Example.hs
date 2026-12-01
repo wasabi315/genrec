@@ -3,13 +3,14 @@ module GenRec.Example
 where
 
 import qualified Data.List (partition)
-import GenRec.Class (ApplicativeRec, MonadRec, RecProg, Recurse(recurse))
+import GenRec.Class (RecProg, Recurse(recurse))
 import GenRec.DepthBound (natToDepth, runDepthBoundInline)
 import GenRec.Total (runTotalInline)
 import Numeric.Natural (Natural)
 
 fib' ::
-       ApplicativeRec Natural Natural m => RecProg m Natural Natural
+       (Applicative m, Recurse Natural Natural m) =>
+       RecProg m Natural Natural
 fib' n
   = if n == 0 then pure 0 else
       if pred n == 0 then pure 1 else
@@ -21,7 +22,7 @@ fib :: Natural -> Natural
 fib n = runTotalInline fib' n
 
 quicksort' ::
-             (Ord a, ApplicativeRec [a] [a] m) => RecProg m [a] [a]
+             (Ord a, Applicative m, Recurse [a] [a] m) => RecProg m [a] [a]
 quicksort' [] = pure []
 quicksort' (x : xs)
   = case Data.List.partition (<= x) xs of
@@ -42,7 +43,7 @@ data Expr = Atom String
           | If Expr Expr Expr
               deriving (Show)
 
-norm :: MonadRec Expr Expr m => RecProg m Expr Expr
+norm :: (Monad m, Recurse Expr Expr m) => RecProg m Expr Expr
 norm (Atom s) = pure (Atom s)
 norm (If (Atom s) th el)
   = do th' <- recurse th
