@@ -21,8 +21,9 @@ newtype DepthBound i o a = DepthBound{unDepthBound ::
                                       (Depth -> i -> Maybe o) -> Depth -> Maybe a}
 
 runDepthBound ::
-              forall i o . RecProg (DepthBound i o) i o -> Depth -> i -> Maybe o
-runDepthBound f = go
+              forall i o .
+                RecProg (DepthBound i o) i o -> Natural -> i -> Maybe o
+runDepthBound f d = go (natToDepth d)
   where
     go :: Depth -> i -> Maybe o
     go n x = unDepthBound (f x) go n
@@ -30,8 +31,9 @@ runDepthBound f = go
 {-# INLINE runDepthBound #-}
 
 runDepthBoundInline ::
-                    forall i o . RecProg (DepthBound i o) i o -> Depth -> i -> Maybe o
-runDepthBoundInline f = go
+                    forall i o .
+                      RecProg (DepthBound i o) i o -> Natural -> i -> Maybe o
+runDepthBoundInline f d = go (natToDepth d)
   where
     go :: Depth -> i -> Maybe o
     go n x = unDepthBound (inline f x) go n

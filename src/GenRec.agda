@@ -1,5 +1,3 @@
-{-# OPTIONS --sized-types #-}
-
 module GenRec where
 
 open import GenRec.Class      public

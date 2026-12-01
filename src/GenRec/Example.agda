@@ -1,4 +1,4 @@
-{-# OPTIONS --sized-types --rewriting #-}
+{-# OPTIONS --rewriting #-}
 
 module GenRec.Example where
 
@@ -76,7 +76,7 @@ module Quicksort where
   {-# FOREIGN AGDA2HS {-# INLINE quicksort' #-} #-}
 
   quicksortDepthBound : ⦃ Ord a ⦄ → List a → Maybe (List a)
-  quicksortDepthBound xs = runDepthBoundInline quicksort' (natToDepth 100) xs
+  quicksortDepthBound xs = runDepthBoundInline quicksort' 100 xs
   {-# COMPILE AGDA2HS quicksortDepthBound #-}
 
   module @0 _ ⦃ _ : Ord a ⦄ where
@@ -146,7 +146,7 @@ module Norm where
   {-# FOREIGN AGDA2HS {-# INLINE norm #-} #-}
 
   normaliseDepthBound : Expr → Maybe Expr
-  normaliseDepthBound e = runDepthBoundInline norm (natToDepth 100) e
+  normaliseDepthBound e = runDepthBoundInline norm 100 e
   {-# COMPILE AGDA2HS normaliseDepthBound #-}
 
   private module @0 _ where

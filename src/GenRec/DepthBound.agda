@@ -1,19 +1,16 @@
-{-# OPTIONS --sized-types #-}
-
 module GenRec.DepthBound where
 
-open import Agda.Builtin.Size
 open import Agda.Builtin.FromNat
 open import Haskell.Prelude hiding (s; t)
 open import Haskell.Extra.Dec
 open import Haskell.Extra.Nat
 open import Haskell.Extra.Refinement
 open import Haskell.Law.Eq
-open import Haskell.Prim.Thunk
 
 open import GenRec.Class
 open import GenRec.Inline
 open import GenRec.Reflection
+open import GenRec.Size
 
 private variable
   i : Type
@@ -24,11 +21,11 @@ private variable
 
 data Depth (@0 s : Size) : Type where
   Zero : Depth s
-  Suc  : {@0 t : Size< s} → Depth t → Depth s
+  Suc  : ⦃ @0 _ : s ≡ suc t ⦄ → Depth t → Depth s
 
 {-# COMPILE AGDA2HS Depth deriving (Eq, Ord, Show) #-}
 
-natToDepth : Nat → Depth ∞
+natToDepth : (n : Nat) → Depth n
 natToDepth n =
   ifDec (n ≟ 0) Zero λ ⦃ n≠0 ⦄ →
     case predNat n n≠0 of λ where
@@ -40,7 +37,7 @@ natToDepth n =
 record DepthBound (i : Type) (o : @0 i → Type) (a : Type) : Type where
   no-eta-equality
   field
-    unDepthBound : Thunk (λ t → Depth t → ∀ x → Maybe (o x)) s → Depth s → Maybe a
+    unDepthBound : ■ (λ t → Depth t → ∀ x → Maybe (o x)) s → Depth s → Maybe a
 
 open DepthBound public
 
@@ -48,19 +45,19 @@ open DepthBound public
 
 module _ (f : RecProg (DepthBound i o) i o) where
 
-  runDepthBound : Depth s → ∀ x → Maybe (o x)
-  runDepthBound = go .force
+  runDepthBound : Nat → ∀ x → Maybe (o x)
+  runDepthBound d = go .force (natToDepth d)
     where
-      go : Thunk (λ t → Depth t → ∀ x → Maybe (o x)) s
-      go .force n x = f x .unDepthBound go n
+      go : ■ (λ t → Depth t → ∀ x → Maybe (o x)) s
+      go .force ⦃ refl ⦄ n x = f x .unDepthBound go n
   {-# COMPILE AGDA2HS runDepthBound #-}
   {-# FOREIGN AGDA2HS {-# INLINE runDepthBound #-} #-}
 
-  runDepthBoundInline : Depth s → ∀ x → Maybe (o x)
-  runDepthBoundInline = go .force
+  runDepthBoundInline : Nat → ∀ x → Maybe (o x)
+  runDepthBoundInline d = go .force (natToDepth d)
     where
-      go : Thunk (λ t → Depth t → ∀ x → Maybe (o x)) s
-      go .force n x = inline f x .unDepthBound go n
+      go : ■ (λ t → Depth t → ∀ x → Maybe (o x)) s
+      go .force ⦃ refl ⦄ n x = inline f x .unDepthBound go n
   {-# COMPILE AGDA2HS runDepthBoundInline #-}
   {-# FOREIGN AGDA2HS {-# INLINE runDepthBoundInline #-} #-}
 

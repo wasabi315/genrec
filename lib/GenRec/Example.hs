@@ -4,7 +4,7 @@ where
 
 import qualified Data.List (partition)
 import GenRec.Class (RecProg, Recurse(recurse))
-import GenRec.DepthBound (natToDepth, runDepthBoundInline)
+import GenRec.DepthBound (runDepthBoundInline)
 import GenRec.Total (runTotalInline)
 import Numeric.Natural (Natural)
 
@@ -35,8 +35,7 @@ quicksort' (x : xs)
 {-# INLINE quicksort' #-}
 
 quicksortDepthBound :: Ord a => [a] -> Maybe [a]
-quicksortDepthBound xs
-  = runDepthBoundInline quicksort' (natToDepth 100) xs
+quicksortDepthBound xs = runDepthBoundInline quicksort' 100 xs
 
 quicksort :: Ord a => [a] -> [a]
 quicksort xs = runTotalInline quicksort' xs
@@ -59,7 +58,7 @@ norm (If (If co th' el') th el)
 {-# INLINE norm #-}
 
 normaliseDepthBound :: Expr -> Maybe Expr
-normaliseDepthBound e = runDepthBoundInline norm (natToDepth 100) e
+normaliseDepthBound e = runDepthBoundInline norm 100 e
 
 normalise :: Expr -> Expr
 normalise e = runTotalInline norm e

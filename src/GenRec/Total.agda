@@ -1,18 +1,15 @@
-{-# OPTIONS --sized-types #-}
-
 module GenRec.Total where
 
-open import Agda.Builtin.Size
 open import Haskell.Prelude hiding (s; t)
 open import Haskell.Extra.Sigma
 open import Haskell.Extra.Erase
 open import Haskell.Extra.Refinement
 open import Haskell.Law.Equality using (subst; cong)
-open import Haskell.Prim.Thunk
 
 open import GenRec.Class
 open import GenRec.Inline
 open import GenRec.Reflection
+open import GenRec.Size
 
 private
   variable
@@ -52,14 +49,14 @@ instance
 
 private module Graph (@0 recDesc : ∀ x → Desc i o (o x)) where
 
-  @0 Graph : (x : i) (y : o x) (s : Size) → Type
-  data @0 GraphOf (desc : Desc i o a) (y : a) (s : Size) : Type
-  @0 GraphStep : (desc : Desc i o a) (y : a) (s : Size) → Type
+  @0 Graph : (x : i) (y : o x) (@0 s : Size) → Type
+  data @0 GraphOf (desc : Desc i o a) (y : a) (@0 s : Size) : Type
+  @0 GraphStep : (desc : Desc i o a) (y : a) (@0 s : Size) → Type
 
   Graph x y = GraphOf (recDesc x) y
 
   data GraphOf desc y s where
-    con : {t : Size< s} → GraphStep desc y t → GraphOf desc y s
+    con : ⦃ @0 _ : s ≡ suc t ⦄ → GraphStep desc y t → GraphOf desc y s
 
   GraphStep (Ret y')   y s = y ≡ y'
   GraphStep (Call x d) y s = Σ[ z ∈ _ ] Graph x z s × GraphStep (d z) y s
@@ -118,21 +115,35 @@ module Acc (recDesc : ∀ x → Desc i o (o x)) where
 
 
 private module @0 _ {recDesc : ∀ x → Desc i o (o x)} where
+  open import Data.Nat.Base using (_≤_; s≤s; _⊔_)
+  open import Data.Nat.Properties using (≤-refl; m⊔n≤o⇒m≤o; m⊔n≤o⇒n≤o)
+
   open Graph recDesc
   open Acc   recDesc
 
+  size     : ∀ x → Acc x → Size
+  sizeStep : (d : Desc i o a) → AccStep d → Size
+
+  size x (acc rs) = suc (sizeStep (recDesc x) rs)
+
+  sizeStep (Ret _)    tt          = 0
+  sizeStep (Call x d) (rs₁ , rs₂) = size x rs₁ ⊔ sizeStep (d _) rs₂
+
   -- Convert Acc to Graph
 
-  Acc→Graph         : ∀ x (rs : Acc x) → Graph x (result x rs) ∞
-  AccStep→GraphStep : (d : Desc i o a) (rs : AccStep d) → GraphStep d (resultStep d rs) ∞
+  Acc≤→Graph         : ∀ x (rs : Acc x) → size x rs ≤ s → Graph x (result x rs) s
+  AccStep≤→GraphStep : (d : Desc i o a) (rs : AccStep d) → sizeStep d rs ≤ s → GraphStep d (resultStep d rs) s
 
-  Acc→Graph x (acc rs) = con (AccStep→GraphStep (recDesc x) rs)
+  Acc≤→Graph x (acc rs) (s≤s h) = con (AccStep≤→GraphStep (recDesc x) rs h)
 
-  AccStep→GraphStep (Ret y) tt = refl
-  AccStep→GraphStep (Call x d) (rs₁ , rs₂) =
-    let g₁ = Acc→Graph x rs₁
-        g₂ = AccStep→GraphStep (d (result x rs₁)) rs₂
+  AccStep≤→GraphStep (Ret _) tt _ = refl
+  AccStep≤→GraphStep (Call x d) (rs₁ , rs₂) h =
+    let g₁ = Acc≤→Graph x rs₁ (m⊔n≤o⇒m≤o _ _ h)
+        g₂ = AccStep≤→GraphStep (d _) rs₂ (m⊔n≤o⇒n≤o _ _ h)
     in _ , (g₁ , g₂)
+
+  Acc→Graph : ∀ x (rs : Acc x) → Graph x (result x rs) (size x rs)
+  Acc→Graph x rs = Acc≤→Graph x rs ≤-refl
 
 --------------------------------------------------------------------------------
 
@@ -144,7 +155,7 @@ record Total (i : Type) (o : @0 i → Type) (a : Type) : Type where
     unTotal :
       {@0 selfDesc : ∀ x → Desc i o (o x)} (let open Graph selfDesc)
       -- given a function that realises the result of 'selfDesc x'
-      → (self : Thunk (λ t → ∀ x → Eval (selfDesc x) t) s)
+      → (self : ■ (λ t → ∀ x → Eval (selfDesc x) t) s)
       -- realise the result of 'desc'
       → Eval desc s
 
@@ -170,16 +181,16 @@ module _ (prog : RecProg (Total i o) i o) where
     runTotal : ∀ x (@0 rs : Acc x) → Singleton (result x rs)
     runTotal = λ x rs → go .force x (Acc→Graph x rs)
       where
-        go : Thunk (λ t → ∀ x → Eval (selfDesc x) t) s
-        go .force x r = prog x .unTotal {selfDesc = selfDesc} go r
+        go : ■ (λ t → ∀ x → Eval (selfDesc x) t) s
+        go .force ⦃ refl ⦄ x r = prog x .unTotal go r
     {-# COMPILE AGDA2HS runTotal #-}
     {-# FOREIGN AGDA2HS {-# INLINE runTotal #-} #-}
 
     runTotalInline : ∀ x (@0 rs : Acc x) → Singleton (result x rs)
     runTotalInline = λ x rs → go .force x (Acc→Graph x rs)
       where
-        go : Thunk (λ t → ∀ x → Eval (selfDesc x) t) s
-        go .force x r = inline prog x .unTotal {selfDesc = selfDesc} go r
+        go : ■ (λ t → ∀ x → Eval (selfDesc x) t) s
+        go .force ⦃ refl ⦄ x r = inline prog x .unTotal go r
     {-# COMPILE AGDA2HS runTotalInline #-}
     {-# FOREIGN AGDA2HS {-# INLINE runTotalInline #-} #-}
 
@@ -187,7 +198,7 @@ module _ (prog : RecProg (Total i o) i o) where
 module _
   {@0 selfDesc : ∀ x → Desc i o (o x)}
   (let open Graph selfDesc)
-  (self : Thunk (λ t → ∀ x → Eval (selfDesc x) t) s)
+  (self : ■ (λ t → ∀ x → Eval (selfDesc x) t) s)
   where opaque
 
   pureTotal' : (x : a) → Eval (pure x) s
