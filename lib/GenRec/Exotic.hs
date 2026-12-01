@@ -3,7 +3,7 @@ module GenRec.Exotic
   (FunList(..), sell, runFunList, hylo)
 where
 
-import GenRec.Class (RecProg', Recurse(recurse))
+import GenRec.Class (RecProg, Recurse(recurse))
 
 data FunList i o a = Done a
                    | More i (FunList i o (o -> a))
@@ -31,7 +31,7 @@ instance Applicative (FunList i o) where
 instance Recurse i o (FunList i o) where
     recurse = sell
 
-runFunList :: forall i o . RecProg' (FunList i o) i o -> i -> o
+runFunList :: forall i o . RecProg (FunList i o) i o -> i -> o
 runFunList f = g
   where
     g :: i -> o

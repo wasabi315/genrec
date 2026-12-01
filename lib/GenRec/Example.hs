@@ -3,31 +3,31 @@ module GenRec.Example
 where
 
 import qualified Data.List (partition)
-import GenRec.Class (MonadRec, RecProg', Recurse(recurse))
+import GenRec.Class (ApplicativeRec, MonadRec, RecProg, Recurse(recurse))
 import GenRec.DepthBound (natToDepth, runDepthBoundInline)
 import GenRec.Total (runTotalInline)
 import Numeric.Natural (Natural)
 
-fib' :: MonadRec Natural Natural m => RecProg' m Natural Natural
+fib' ::
+       ApplicativeRec Natural Natural m => RecProg m Natural Natural
 fib' n
   = if n == 0 then pure 0 else
       if pred n == 0 then pure 1 else
-        do r <- recurse (succ (pred (pred n)))
-           s <- recurse (pred (pred n))
-           pure (r + s)
+        (+) <$> recurse (succ (pred (pred n))) <*> recurse (pred (pred n))
 
 {-# INLINE fib' #-}
 
 fib :: Natural -> Natural
 fib n = runTotalInline fib' n
 
-quicksort' :: (Ord a, MonadRec [a] [a] m) => RecProg' m [a] [a]
+quicksort' ::
+             (Ord a, ApplicativeRec [a] [a] m) => RecProg m [a] [a]
 quicksort' [] = pure []
 quicksort' (x : xs)
   = case Data.List.partition (<= x) xs of
-        (small, big) -> do small' <- recurse small
-                           big' <- recurse big
-                           pure $ small' ++ (x : big')
+        (small, big) -> (\ small' big' -> small' ++ (x : big')) <$>
+                          recurse small
+                          <*> recurse big
 
 {-# INLINE quicksort' #-}
 
@@ -42,7 +42,7 @@ data Expr = Atom String
           | If Expr Expr Expr
               deriving (Show)
 
-norm :: MonadRec Expr Expr m => RecProg' m Expr Expr
+norm :: MonadRec Expr Expr m => RecProg m Expr Expr
 norm (Atom s) = pure (Atom s)
 norm (If (Atom s) th el)
   = do th' <- recurse th

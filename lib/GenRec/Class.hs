@@ -2,7 +2,7 @@
 {-# LANGUAGE UndecidableInstances #-}
 
 module GenRec.Class
-  (Recurse(..), ApplicativeRec(..), MonadRec(..), RecProg')
+  (Recurse(..), ApplicativeRec(..), MonadRec(..), RecProg)
 where
 
 class Recurse i o m where
@@ -17,5 +17,5 @@ instance (Applicative m, Recurse i o m) => ApplicativeRec i o m
 
 instance (Monad m, Recurse i o m) => MonadRec i o m where
 
-type RecProg' m i o = i -> m o
+type RecProg m i o = i -> m o
 

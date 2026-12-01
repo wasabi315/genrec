@@ -55,7 +55,7 @@ instance
   {-# COMPILE AGDA2HS iRecurseFunList #-}
 
 
-module _ (f : RecProg' (FunList i o) i o) where
+module _ (f : RecProg (FunList i o) i o) where
 
   {-# NON_TERMINATING #-}
   runFunList : ∀ x → o x

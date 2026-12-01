@@ -46,7 +46,7 @@ open DepthBound public
 
 {-# COMPILE AGDA2HS DepthBound newtype #-}
 
-module _ (f : RecProg' (DepthBound i o) i o) where
+module _ (f : RecProg (DepthBound i o) i o) where
 
   runDepthBound : Depth s → ∀ x → Maybe (o x)
   runDepthBound = go .force

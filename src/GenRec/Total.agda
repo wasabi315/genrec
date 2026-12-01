@@ -156,7 +156,7 @@ open Total public
 {-# DISPLAY MkTotal {desc = desc} _ = desc #-}
 {-# DISPLAY desc m = m #-}
 
-module _ (prog : RecProg' (Total i o) i o) where
+module _ (prog : RecProg (Total i o) i o) where
 
   private
     @0 selfDesc : ∀ x → Desc i o (o x)

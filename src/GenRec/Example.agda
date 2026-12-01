@@ -36,13 +36,11 @@ module Fib where
 
 
   private
-    fib' : RecProg Nat (λ _ → Nat)
+    fib' : Nat ↬ᴬ Nat
     fib' n =
       caseNat n (pure 0) λ n →
-      caseNat n (pure 1) λ n → do
-        r ← recurse (suc n)
-        s ← recurse n
-        pure (r + s)
+      caseNat n (pure 1) λ n →
+      _+_ <$> recurse (suc n) <*> recurse n
   {-# COMPILE AGDA2HS fib' #-}
   {-# FOREIGN AGDA2HS {-# INLINE fib' #-} #-}
 
@@ -64,13 +62,13 @@ module Quicksort where
   open import Haskell.Data.List
 
   private
-    quicksort' : ⦃ Ord a ⦄ → RecProg (List a) λ _ → List a
+    quicksort' : ⦃ Ord a ⦄ → List a ↬ᴬ List a
     quicksort' [] = pure []
     quicksort' (x ∷ xs) = case partition (_<= x) xs of λ where
-      (small , big) → do
-        small' ← recurse small
-        big' ← recurse big
-        pure $ small' ++ x ∷ big'
+      (small , big) →
+        (λ small' big' → small' ++ x ∷ big')
+          <$> recurse small
+          <*> recurse big
   {-# COMPILE AGDA2HS quicksort' #-}
   {-# FOREIGN AGDA2HS {-# INLINE quicksort' #-} #-}
 
@@ -131,7 +129,7 @@ module Norm where
   {-# COMPILE AGDA2HS Expr deriving (Show) #-}
 
   private
-    norm : RecProg Expr λ _ → Expr
+    norm : Expr ↬ Expr
     norm (Atom s) = pure (Atom s)
     norm (If (Atom s) th el) = do
       th' ← recurse th

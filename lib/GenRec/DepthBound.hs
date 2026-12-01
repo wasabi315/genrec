@@ -4,7 +4,7 @@ module GenRec.DepthBound
 where
 
 import GHC.Exts (inline)
-import GenRec.Class (RecProg', Recurse(recurse))
+import GenRec.Class (RecProg, Recurse(recurse))
 import Numeric.Natural (Natural)
 
 data Depth = Zero
@@ -21,7 +21,7 @@ newtype DepthBound i o a = DepthBound{unDepthBound ::
                                       (Depth -> i -> Maybe o) -> Depth -> Maybe a}
 
 runDepthBound ::
-              forall i o . RecProg' (DepthBound i o) i o -> Depth -> i -> Maybe o
+              forall i o . RecProg (DepthBound i o) i o -> Depth -> i -> Maybe o
 runDepthBound f = go
   where
     go :: Depth -> i -> Maybe o
@@ -30,7 +30,7 @@ runDepthBound f = go
 {-# INLINE runDepthBound #-}
 
 runDepthBoundInline ::
-                    forall i o . RecProg' (DepthBound i o) i o -> Depth -> i -> Maybe o
+                    forall i o . RecProg (DepthBound i o) i o -> Depth -> i -> Maybe o
 runDepthBoundInline f = go
   where
     go :: Depth -> i -> Maybe o

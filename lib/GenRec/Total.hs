@@ -4,11 +4,11 @@ module GenRec.Total
 where
 
 import GHC.Exts (inline)
-import GenRec.Class (RecProg', Recurse(recurse))
+import GenRec.Class (RecProg, Recurse(recurse))
 
 newtype Total i o a = MkTotal{unTotal :: (i -> o) -> a}
 
-runTotal :: forall i o . RecProg' (Total i o) i o -> i -> o
+runTotal :: forall i o . RecProg (Total i o) i o -> i -> o
 runTotal prog = \ x -> go x
   where
     go :: i -> o
@@ -16,7 +16,7 @@ runTotal prog = \ x -> go x
 
 {-# INLINE runTotal #-}
 
-runTotalInline :: forall i o . RecProg' (Total i o) i o -> i -> o
+runTotalInline :: forall i o . RecProg (Total i o) i o -> i -> o
 runTotalInline prog = \ x -> go x
   where
     go :: i -> o

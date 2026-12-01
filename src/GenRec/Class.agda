@@ -47,10 +47,26 @@ instance
   {-# COMPILE AGDA2HS iMonadRec #-}
 
 
-RecProg' : (Type → Type) → (i : Type) → (@0 i → Type) → Type
-RecProg' m i o = (x : i) → m (o x)
-{-# COMPILE AGDA2HS RecProg' #-}
+RecProg : (Type → Type) → (i : Type) → (@0 i → Type) → Type
+RecProg m i o = (x : i) → m (o x)
+{-# COMPILE AGDA2HS RecProg #-}
 
-RecProg : (i : Type) → (@0 i → Type) → Type₁
-RecProg i o = ∀ {m} ⦃ _ : MonadRec i o m ⦄ → RecProg' m i o
-{-# COMPILE AGDA2HS RecProg inline #-}
+MonadRecProg : (i : Type) → (@0 i → Type) → Type₁
+MonadRecProg i o = ∀ {m} ⦃ _ : MonadRec i o m ⦄ → RecProg m i o
+syntax MonadRecProg i (λ x → o) = Π x ∈ i ↬ o
+{-# COMPILE AGDA2HS MonadRecProg inline #-}
+
+_↬_ : (i o : Type) → Type₁
+i ↬ o = Π _ ∈ i ↬ o
+{-# COMPILE AGDA2HS _↬_ inline #-}
+
+ApplicativeRecProg : (i : Type) → (@0 i → Type) → Type₁
+ApplicativeRecProg i o = ∀ {m} ⦃ _ : ApplicativeRec i o m ⦄ → RecProg m i o
+syntax ApplicativeRecProg i (λ x → o) = Π x ∈ i ↬ᴬ o
+{-# COMPILE AGDA2HS ApplicativeRecProg inline #-}
+
+_↬ᴬ_ : (i o : Type) → Type₁
+i ↬ᴬ o = Π _ ∈ i ↬ᴬ o
+{-# COMPILE AGDA2HS _↬ᴬ_ inline #-}
+
+infix 2 MonadRecProg _↬_ ApplicativeRecProg _↬ᴬ_

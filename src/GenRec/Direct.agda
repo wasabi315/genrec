@@ -21,7 +21,7 @@ record Direct (i : Type) (o : @0 i → Type) (a : Type) : Type where
 open Direct public
 {-# COMPILE AGDA2HS Direct newtype #-}
 
-module _ (f : RecProg' (Direct i o) i o) where
+module _ (f : RecProg (Direct i o) i o) where
 
   {-# NON_TERMINATING #-}
   runDirect : ∀ x → o x
