@@ -22,7 +22,10 @@ module Fib where
 
   opaque
     caseNat : Nat → a → (Nat → a) → a
-    caseNat n z s = ifDec (n ≟ 0) z λ ⦃ n≠0 ⦄ → s (predNat n n≠0 .value)
+    caseNat n z s =
+      ifDec (n ≟ 0) z λ ⦃ n≠0 ⦄ →
+      case predNat n n≠0 of λ where
+        (n ⟨⟩) → s n
     {-# COMPILE AGDA2HS caseNat inline #-}
 
     caseNatZero : (z : a) (s : Nat → a) → caseNat 0 z s ≡ z

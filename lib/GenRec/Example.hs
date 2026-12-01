@@ -13,8 +13,10 @@ fib' ::
        RecProg m Natural Natural
 fib' n
   = if n == 0 then pure 0 else
-      if pred n == 0 then pure 1 else
-        (+) <$> recurse (succ (pred (pred n))) <*> recurse (pred (pred n))
+      case pred n of
+          n -> if n == 0 then pure 1 else
+                 case pred n of
+                     n -> (+) <$> recurse (succ n) <*> recurse n
 
 {-# INLINE fib' #-}
 
