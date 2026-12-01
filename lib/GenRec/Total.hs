@@ -25,7 +25,7 @@ runTotalInline prog = \ x -> go x
 {-# INLINE runTotalInline #-}
 
 pureTotal :: a -> Total i o a
-pureTotal x = MkTotal (\ _ -> x)
+pureTotal x = MkTotal (\ self -> x)
 
 bindTotal :: Total i o a -> (a -> Total i o b) -> Total i o b
 bindTotal m k

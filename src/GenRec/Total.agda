@@ -33,6 +33,9 @@ bindDesc : Desc i o a → (a → Desc i o b) → Desc i o b
 bindDesc (Ret a)    k = k a
 bindDesc (Call x j) k = Call x λ o → bindDesc (j o) k
 
+recurseDesc : (x : i) → Desc i o (o x)
+recurseDesc x = Call x Ret
+
 instance
   iFunctorDesc     : Functor (Desc i o)
   iApplicativeDesc : Applicative (Desc i o)
@@ -42,8 +45,8 @@ instance
   iApplicativeDesc = record {DefaultApplicative (applicativeVia pureDesc bindDesc)}
   iMonadDesc       = record {DefaultMonad (monadVia bindDesc)}
 
-  iRecurseurseDesc : Recurse i o (Desc i o)
-  iRecurseurseDesc .recurse x = Call x Ret
+  iRecurseDesc : Recurse i o (Desc i o)
+  iRecurseDesc .recurse = recurseDesc
 
 --------------------------------------------------------------------------------
 
@@ -137,7 +140,7 @@ record Total (i : Type) (o : @0 i → Type) (a : Type) : Type where
   no-eta-equality
   constructor MkTotal
   field
-    @0 desc : Desc i o a
+    @0 {desc} : Desc i o a
     unTotal :
       {@0 selfDesc : ∀ x → Desc i o (o x)} (let open Graph selfDesc)
       -- given a function that realises the result of 'selfDesc x'
@@ -150,8 +153,8 @@ open Total public
 {-# COMPILE AGDA2HS Total newtype #-}
 
 -- we can reason about program behavior only by the 'desc' field
-{-# DISPLAY MkTotal desc _ = desc #-}
-{-# DISPLAY desc m = m            #-}
+{-# DISPLAY MkTotal {desc = desc} _ = desc #-}
+{-# DISPLAY desc m = m #-}
 
 module _ (prog : RecProg' (Total i o) i o) where
 
@@ -181,43 +184,41 @@ module _ (prog : RecProg' (Total i o) i o) where
     {-# FOREIGN AGDA2HS {-# INLINE runTotalInline #-} #-}
 
 
-module _ {@0 selfDesc : ∀ x → Desc i o (o x)} where opaque
-  open Graph selfDesc
+module _
+  {@0 selfDesc : ∀ x → Desc i o (o x)}
+  (let open Graph selfDesc)
+  (self : Thunk (λ t → ∀ x → Eval (selfDesc x) t) s)
+  where opaque
 
-  pureTotal' : (x : a)
-    → (self : Thunk (λ t → ∀ x → Eval (selfDesc x) t) s)
-    → Eval (pure x) s
-  pureTotal' x = λ _ g → x ⟨ invertRet g ⟩
+  pureTotal' : (x : a) → Eval (pure x) s
+  pureTotal' x g = x ⟨ invertRet g ⟩
   {-# COMPILE AGDA2HS pureTotal' inline #-}
 
   bindTotal' : (m : Total i o a) (k : a → Total i o b)
-    → (self : Thunk (λ t → ∀ x → Eval (selfDesc x) t) s)
     → Eval (m .desc >>= λ x → k x .desc) s
-  bindTotal' {s = s} m k = λ self {y} g →
-    let @0 gs : Σ[ x ∈ _ ] GraphOf (m .desc) x s × GraphOf (k x .desc) y s
-        gs = invertBind (m .desc) (λ x → k x .desc) g
-        x ⟨ eq ⟩ = m .unTotal self (gs .snd .fst)
-    in k x .unTotal self (subst (λ z → GraphOf (k z .desc) _ s) eq (gs .snd .snd))
+  bindTotal' m k g =
+    let @0 _ , (g₁ , g₂) = invertBind (m .desc) (λ x → k x .desc) g
+        x ⟨ eq ⟩ = m .unTotal self g₁
+        @0 g₂ = subst (λ z → GraphOf (k z .desc) _ s) eq g₂
+    in k x .unTotal self g₂
   {-# COMPILE AGDA2HS bindTotal' inline #-}
 
-  recurseTotal' : (x : i)
-    → (self : Thunk (λ t → ∀ x → Eval (selfDesc x) t) s)
-    → Eval (recurse x) s
-  recurseTotal' x = λ where self (con (_ , (g , refl))) → self .force x g
+  recurseTotal' : (x : i) → Eval (recurse x) s
+  recurseTotal' x = λ where (con (_ , (g , refl))) → self .force x g
   {-# COMPILE AGDA2HS recurseTotal' inline #-}
 
 
 private
   pureTotal : a → Total i o a
-  pureTotal x = MkTotal (pure x) (pureTotal' x)
+  pureTotal x = MkTotal λ self → pureTotal' self x
   {-# COMPILE AGDA2HS pureTotal #-}
 
   bindTotal : Total i o a → (a → Total i o b) → Total i o b
-  bindTotal m k = MkTotal (m .desc >>= λ x → k x .desc) (bindTotal' m k)
+  bindTotal m k = MkTotal λ self → bindTotal' self m k
   {-# COMPILE AGDA2HS bindTotal #-}
 
   recurseTotal : (x : i) → Total i o (o x)
-  recurseTotal x = MkTotal (recurse x) (recurseTotal' x)
+  recurseTotal x = MkTotal λ self → recurseTotal' self x
   {-# COMPILE AGDA2HS recurseTotal #-}
 
 
