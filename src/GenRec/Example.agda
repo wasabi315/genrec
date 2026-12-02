@@ -55,7 +55,7 @@ module Fib where
   ∀FibAcc (2+ n) = acc (∀FibAcc (suc n) , ∀FibAcc n , tt)
 
   fib : Nat → Nat
-  fib n = runTotalInline fib' n (∀FibAcc n) .value
+  fib n = runTotalInline fib' n (∀FibAcc n)
   {-# COMPILE AGDA2HS fib #-}
 
 --------------------------------------------------------------------------------
@@ -117,7 +117,7 @@ module Quicksort where
           , tt )
 
   quicksort : ⦃ Ord a ⦄ → List a → List a
-  quicksort xs = runTotalInline quicksort' xs (∀QuicksortAcc xs) .value
+  quicksort xs = runTotalInline quicksort' xs (∀QuicksortAcc xs)
   {-# COMPILE AGDA2HS quicksort #-}
 
 --------------------------------------------------------------------------------
@@ -277,5 +277,5 @@ module Norm where
         in acc (r₁ , r₂ , r₃ , tt)
 
   normalise : Expr → Expr
-  normalise e = runTotalInline norm e (∀NormAcc e) .value
+  normalise e = runTotalInline norm e (∀NormAcc e)
   {-# COMPILE AGDA2HS normalise #-}

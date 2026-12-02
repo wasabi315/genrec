@@ -4,7 +4,7 @@ open import Haskell.Prelude hiding (s; t)
 open import Haskell.Extra.Sigma
 open import Haskell.Extra.Erase
 open import Haskell.Extra.Refinement
-open import Haskell.Law.Equality using (subst; cong)
+open import Haskell.Law.Equality using (subst; cong; sym; trans)
 
 open import GenRec.Class
 open import GenRec.Inline
@@ -23,15 +23,16 @@ data Desc (i : Type) (o : @0 i → Type) (a : Type) : Type where
   Ret  : a → Desc i o a
   Call : ∀ x → (o x → Desc i o a) → Desc i o a
 
-pureDesc : a → Desc i o a
-pureDesc = Ret
+private
+  pureDesc : a → Desc i o a
+  pureDesc = Ret
 
-bindDesc : Desc i o a → (a → Desc i o b) → Desc i o b
-bindDesc (Ret a)    k = k a
-bindDesc (Call x j) k = Call x λ o → bindDesc (j o) k
+  bindDesc : Desc i o a → (a → Desc i o b) → Desc i o b
+  bindDesc (Ret a)    k = k a
+  bindDesc (Call x j) k = Call x λ o → bindDesc (j o) k
 
-recurseDesc : (x : i) → Desc i o (o x)
-recurseDesc x = Call x Ret
+  recurseDesc : (x : i) → Desc i o (o x)
+  recurseDesc x = Call x Ret
 
 instance
   iFunctorDesc     : Functor (Desc i o)
@@ -65,6 +66,10 @@ private module Graph (@0 recDesc : ∀ x → Desc i o (o x)) where
   Eval : @0 Desc i o a → @0 Size → Type
   Eval desc s = ∀ {@0 y} → @0 GraphOf desc y s → Singleton y
   {-# COMPILE AGDA2HS Eval inline #-}
+
+  EvalSelf : @0 Size → Type
+  EvalSelf s = ∀ x → Eval (recDesc x) s
+  {-# COMPILE AGDA2HS EvalSelf inline #-}
 
 
 private module @0 _ {recDesc : ∀ x → Desc i o (o x)} where
@@ -112,6 +117,22 @@ module Acc (recDesc : ∀ x → Desc i o (o x)) where
 
   resultStep (Ret y)    tt          = y
   resultStep (Call x d) (rs₁ , rs₂) = resultStep (d (result x rs₁)) rs₂
+
+  -- Acc is a proposition
+
+  isPropAcc     : ∀ {x} (rs rs′ : Acc x) → rs ≡ rs′
+  isPropAccStep : (m : Desc i o a) (rs rs′ : AccStep m) → rs ≡ rs′
+
+  isPropAcc {x} (acc rs) (acc rs′) = cong acc (isPropAccStep (recDesc x) rs rs′)
+
+  isPropAccStep (Ret x) tt tt = refl
+  isPropAccStep (Call x k) (rs₁ , rs₂) (rs₁′ , rs₂′)
+    rewrite isPropAcc rs₁ rs₁′
+    rewrite isPropAccStep (k _) rs₂ rs₂′
+    = refl
+
+  result-irr-Acc : ∀ {x} (rs rs′ : Acc x) → result x rs ≡ result x rs′
+  result-irr-Acc rs rs′ rewrite isPropAcc rs rs′ = refl
 
 
 private module @0 _ {recDesc : ∀ x → Desc i o (o x)} where
@@ -168,58 +189,64 @@ open Total public
 {-# DISPLAY desc m = m #-}
 
 module _ (prog : RecProg (Total i o) i o) where
-
-  private
-    @0 selfDesc : ∀ x → Desc i o (o x)
-    selfDesc x = prog x .desc
-
-    open module @0 G = Graph selfDesc
-    open module @0 A = Acc selfDesc
+  private open module @0 G = Graph (λ x → prog x .desc)
+  private open module @0 A = Acc (λ x → prog x .desc)
 
   opaque
-
-    runTotal : ∀ x (@0 rs : Acc x) → Singleton (result x rs)
-    runTotal = λ x rs → go .force x (Acc→Graph x rs)
-      where
-        go : ■ (λ t → ∀ x → Eval (selfDesc x) t) s
+    runTotal : ∀ x → @0 Acc x → o x
+    runTotal = λ x rs → go .force x (Acc→Graph x rs) .value
+      module RunTotal where
+        go : ■ EvalSelf s
         go .force ⦃ refl ⦄ x r = prog x .unTotal go r
     {-# COMPILE AGDA2HS runTotal #-}
     {-# FOREIGN AGDA2HS {-# INLINE runTotal #-} #-}
 
-    runTotalInline : ∀ x (@0 rs : Acc x) → Singleton (result x rs)
-    runTotalInline = λ x rs → go .force x (Acc→Graph x rs)
-      where
-        go : ■ (λ t → ∀ x → Eval (selfDesc x) t) s
+    runTotalInline : ∀ x → @0 Acc x → o x
+    runTotalInline = λ x rs → go .force x (Acc→Graph x rs) .value
+      module RunTotalInline where
+        go : ■ EvalSelf s
         go .force ⦃ refl ⦄ x r = inline prog x .unTotal go r
     {-# COMPILE AGDA2HS runTotalInline #-}
     {-# FOREIGN AGDA2HS {-# INLINE runTotalInline #-} #-}
 
+    @0 runTotal-result : ∀ x (@0 rs : Acc x) → runTotal x rs ≡ result x rs
+    runTotal-result x rs = sym (RunTotal.go .force x _ .proof)
 
-module _
-  {@0 selfDesc : ∀ x → Desc i o (o x)}
-  (let open Graph selfDesc)
-  (self : ■ (λ t → ∀ x → Eval (selfDesc x) t) s)
-  where opaque
+    @0 runTotalInline-result : ∀ x (@0 rs : Acc x) → runTotalInline x rs ≡ result x rs
+    runTotalInline-result x rs = sym (RunTotalInline.go .force x _ .proof)
 
-  pureTotal' : (x : a) → Eval (pure x) s
-  pureTotal' x g = x ⟨ invertRet g ⟩
-  {-# COMPILE AGDA2HS pureTotal' inline #-}
 
-  bindTotal' : (m : Total i o a) (k : a → Total i o b)
-    → Eval (m .desc >>= λ x → k x .desc) s
-  bindTotal' m k g =
-    let @0 _ , (g₁ , g₂) = invertBind (m .desc) (λ x → k x .desc) g
-        x ⟨ eq ⟩ = m .unTotal self g₁
-        @0 g₂ = subst (λ z → GraphOf (k z .desc) _ s) eq g₂
-    in k x .unTotal self g₂
-  {-# COMPILE AGDA2HS bindTotal' inline #-}
+  @0 runTotal-irr-Acc : ∀ {x} (rs rs′ : Acc x) → runTotal x rs ≡ runTotal x rs′
+  runTotal-irr-Acc rs rs′ = cong (λ rs → runTotal _ rs) (isPropAcc rs rs′)
 
-  recurseTotal' : (x : i) → Eval (recurse x) s
-  recurseTotal' x = λ where (con (_ , (g , refl))) → self .force x g
-  {-# COMPILE AGDA2HS recurseTotal' inline #-}
+  @0 runTotalInline-irr-Acc : ∀ {x} (rs rs′ : Acc x) → runTotalInline x rs ≡ runTotalInline x rs′
+  runTotalInline-irr-Acc rs rs′ = cong (λ rs → runTotalInline _ rs) (isPropAcc rs rs′)
 
 
 private
+  module _
+    {@0 selfDesc : ∀ x → Desc i o (o x)} (let open Graph selfDesc)
+    (self : ■ EvalSelf s)
+    where opaque
+
+    pureTotal' : (x : a) → Eval (pure x) s
+    pureTotal' x g = x ⟨ invertRet g ⟩
+    {-# COMPILE AGDA2HS pureTotal' inline #-}
+
+    bindTotal' : (m : Total i o a) (k : a → Total i o b)
+      → Eval (m .desc >>= λ x → k x .desc) s
+    bindTotal' m k g =
+      let @0 _ , (g₁ , g₂) = invertBind (m .desc) (λ x → k x .desc) g
+          x ⟨ eq ⟩ = m .unTotal self g₁
+          @0 g₂ = subst (λ z → GraphOf (k z .desc) _ s) eq g₂
+      in k x .unTotal self g₂
+    {-# COMPILE AGDA2HS bindTotal' inline #-}
+
+    recurseTotal' : (x : i) → Eval (recurse x) s
+    recurseTotal' x = λ where (con (_ , (g , refl))) → self .force x g
+    {-# COMPILE AGDA2HS recurseTotal' inline #-}
+
+
   pureTotal : a → Total i o a
   pureTotal x = MkTotal λ self → pureTotal' self x
   {-# COMPILE AGDA2HS pureTotal #-}
@@ -249,22 +276,3 @@ instance
   {-# COMPILE AGDA2HS iApplicativeTotal #-}
   {-# COMPILE AGDA2HS iMonadTotal       #-}
   {-# COMPILE AGDA2HS iRecurseTotal     #-}
-
---------------------------------------------------------------------------------
-
-module _ {recDesc : ∀ x → Desc i o (o x)} where
-  open Acc recDesc
-
-  isPropAcc     : ∀ {x} (rs rs′ : Acc x) → rs ≡ rs′
-  isPropAccStep : (m : Desc i o a) (rs rs′ : AccStep m) → rs ≡ rs′
-
-  isPropAcc {x} (acc rs) (acc rs′) = cong acc (isPropAccStep (recDesc x) rs rs′)
-
-  isPropAccStep (Ret x) tt tt = refl
-  isPropAccStep (Call x k) (rs₁ , rs₂) (rs₁′ , rs₂′)
-    rewrite isPropAcc rs₁ rs₁′
-    rewrite isPropAccStep (k _) rs₂ rs₂′
-    = refl
-
-  result-irr-Acc : ∀ {x} (rs rs′ : Acc x) → result x rs ≡ result x rs′
-  result-irr-Acc rs rs′ rewrite isPropAcc rs rs′ = refl

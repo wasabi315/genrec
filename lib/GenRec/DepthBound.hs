@@ -1,6 +1,6 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 module GenRec.DepthBound
-  (Depth(..), natToDepth, DepthBound(..), runDepthBound, runDepthBoundInline)
+  (DepthBound(..), runDepthBound, runDepthBoundInline)
 where
 
 import GHC.Exts (inline)
@@ -9,7 +9,6 @@ import Numeric.Natural (Natural)
 
 data Depth = Zero
            | Suc Depth
-               deriving (Eq, Ord, Show)
 
 natToDepth :: Natural -> Depth
 natToDepth n

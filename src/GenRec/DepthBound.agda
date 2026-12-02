@@ -19,20 +19,25 @@ private variable
 
 --------------------------------------------------------------------------------
 
-data Depth (@0 s : Size) : Type where
-  Zero : Depth s
-  Suc  : ⦃ @0 _ : s ≡ suc t ⦄ → Depth t → Depth s
+private
+  data Depth (@0 s : Size) : Type where
+    Zero : Depth s
+    Suc  : ⦃ @0 _ : s ≡ suc t ⦄ → Depth t → Depth s
+  {-# COMPILE AGDA2HS Depth #-}
 
-{-# COMPILE AGDA2HS Depth deriving (Eq, Ord, Show) #-}
-
-natToDepth : (n : Nat) → Depth n
-natToDepth n =
-  ifDec (n ≟ 0) Zero λ ⦃ n≠0 ⦄ →
-    case predNat n n≠0 of λ where
-      (n ⟨ refl ⟩) → Suc (natToDepth n)
-{-# COMPILE AGDA2HS natToDepth #-}
+  natToDepth : (n : Nat) → Depth n
+  natToDepth n =
+    ifDec (n ≟ 0) Zero λ ⦃ n≠0 ⦄ →
+      case predNat n n≠0 of λ where
+        (n ⟨ refl ⟩) → Suc (natToDepth n)
+  {-# COMPILE AGDA2HS natToDepth #-}
 
 --------------------------------------------------------------------------------
+
+private
+  DepthBoundSelf : (i : Type) (o : @0 i → Type) (@0 s : Size) → Type
+  DepthBoundSelf i o s = Depth s → ∀ x → Maybe (o x)
+  {-# COMPILE AGDA2HS DepthBoundSelf inline #-}
 
 record DepthBound (i : Type) (o : @0 i → Type) (a : Type) : Type where
   no-eta-equality
@@ -40,7 +45,6 @@ record DepthBound (i : Type) (o : @0 i → Type) (a : Type) : Type where
     unDepthBound : ■ (λ t → Depth t → ∀ x → Maybe (o x)) s → Depth s → Maybe a
 
 open DepthBound public
-
 {-# COMPILE AGDA2HS DepthBound newtype #-}
 
 module _ (f : RecProg (DepthBound i o) i o) where
@@ -48,7 +52,7 @@ module _ (f : RecProg (DepthBound i o) i o) where
   runDepthBound : Nat → ∀ x → Maybe (o x)
   runDepthBound d = go .force (natToDepth d)
     where
-      go : ■ (λ t → Depth t → ∀ x → Maybe (o x)) s
+      go : ■ (DepthBoundSelf i o) s
       go .force ⦃ refl ⦄ n x = f x .unDepthBound go n
   {-# COMPILE AGDA2HS runDepthBound #-}
   {-# FOREIGN AGDA2HS {-# INLINE runDepthBound #-} #-}
@@ -56,7 +60,7 @@ module _ (f : RecProg (DepthBound i o) i o) where
   runDepthBoundInline : Nat → ∀ x → Maybe (o x)
   runDepthBoundInline d = go .force (natToDepth d)
     where
-      go : ■ (λ t → Depth t → ∀ x → Maybe (o x)) s
+      go : ■ (DepthBoundSelf i o) s
       go .force ⦃ refl ⦄ n x = inline f x .unDepthBound go n
   {-# COMPILE AGDA2HS runDepthBoundInline #-}
   {-# FOREIGN AGDA2HS {-# INLINE runDepthBoundInline #-} #-}
