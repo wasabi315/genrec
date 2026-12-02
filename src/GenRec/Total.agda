@@ -189,8 +189,9 @@ open Total public
 {-# DISPLAY desc m = m #-}
 
 module _ (prog : RecProg (Total i o) i o) where
-  private open module @0 G = Graph (λ x → prog x .desc)
-  private open module @0 A = Acc (λ x → prog x .desc)
+  private
+    open module @0 G = Graph (λ x → prog x .desc)
+    open module @0 A = Acc (λ x → prog x .desc)
 
   opaque
     runTotal : ∀ x → @0 Acc x → o x

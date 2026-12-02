@@ -58,6 +58,29 @@ module Fib where
   fib n = runTotalInline fib' n (∀FibAcc n)
   {-# COMPILE AGDA2HS fib #-}
 
+  fibSpec : Nat → Nat
+  fibSpec 0      = 0
+  fibSpec 1      = 1
+  fibSpec (2+ n) = fibSpec (suc n) + fibSpec n
+
+  -- reasoning
+
+  open import GenRec.Total.Correctness
+
+  private
+    spec : Spec Nat (λ _ → Nat)
+    spec = record {Pre = λ _ → ⊤; Post = λ n m → m ≡ fibSpec n}
+
+    open module @0 I = Invariant (λ n → fib' n .desc) spec
+
+    @0 fibInvariant : Invariant
+    fibInvariant 0      _ = refl
+    fibInvariant 1      _ = refl
+    fibInvariant (2+ n) _ = tt , λ _ p₁ → tt , λ _ p₂ → cong₂ _+_ p₁ p₂
+
+  @0 fib≡fibSpec′ : ∀ n → fib n ≡ fibSpec n
+  fib≡fibSpec′ n = runTotalInline-correct fib' spec fibInvariant n (∀FibAcc n) tt
+
 --------------------------------------------------------------------------------
 -- Example: Quick sort
 
