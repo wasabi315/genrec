@@ -1,4 +1,4 @@
-FLAGS = --config=rewrite-rules.yaml
+FLAGS =
 LIBRARIES =
 
 .PHONY: app clean clean-lib clean-agdai

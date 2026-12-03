@@ -21,43 +21,31 @@ record Spec (i : Type) (o : @0 i → Type) : Type₁ where
     Pre  : i → Type
     Post : (x : i) → o x → Type
 
-module Invariant (recDesc : ∀ x → Desc i o (o x)) (spec : Spec i o) where
-  open Acc recDesc
+module @0 Correctness (prog : RecProg (Total i o) i o) (spec : Spec i o) where
+  open Acc (λ x → prog x .desc)
   open Spec spec
 
-  Invariant     : Type
-  InvariantStep : (desc : Desc i o a) → (a → Type) → Type
+  Invariant : Type
+  InvariantStep : ∀ x (desc : Desc i o (o x)) → Type
 
-  Invariant = ∀ x → Pre x → InvariantStep (recDesc x) (Post x)
+  Invariant = ∀ x → Pre x → InvariantStep x (prog x .desc)
 
-  InvariantStep (Ret y)    Q = Q y
-  InvariantStep (Call x d) Q = Pre x × (∀ y → Post x y → InvariantStep (d y) Q)
+  InvariantStep x (Ret y)    = Post x y
+  InvariantStep x (Call y d) = Pre y × (∀ z → Post y z → InvariantStep x (d z))
 
   module _ (inv : Invariant) where
 
-    sound     : ∀ x (rs : Acc x) → Pre x → Post x (result x rs)
-    soundStep : (desc : Desc i o a) (rs : AccStep desc) (Q : a → Type)
-      → InvariantStep desc Q → Q (resultStep desc rs)
+    private
+      sound     : ∀ x (rs : Acc x) → Pre x → Post x (result x rs)
+      soundStep : ∀ x (desc : Desc i o (o x)) (rs : AccStep desc)
+        → InvariantStep x desc → Post x (resultStep desc rs)
 
-    sound x (acc rs) h = soundStep (recDesc x) rs (Post x) (inv x h)
+      sound x (acc rs) h = soundStep x (prog x .desc) rs (inv x h)
 
-    soundStep (Ret _) tt Q h = h
-    soundStep (Call x d) (rs₁ , rs₂) Q (h , hs) =
-      soundStep (d (result x rs₁)) rs₂ Q (hs _ (sound x rs₁ h))
+      soundStep x (Ret _) tt h = h
+      soundStep x (Call y d) (rs₁ , rs₂) (h , hs) =
+        soundStep x (d (result y rs₁)) rs₂ (hs _ (sound y rs₁ h))
 
-
-module _ (prog : RecProg (Total i o) i o) (spec : Spec i o) where
-  private
-    open module @0 A = Acc (λ x → prog x .desc)
-    open module @0 I = Invariant (λ x → prog x .desc) spec
-  open Spec spec
-
-  @0 runTotal-correct : Invariant
-    → ∀ x (@0 rs : Acc x) → Pre x → Post x (runTotal prog x rs)
-  runTotal-correct inv x rs p =
-    subst (Post x) (sym (runTotal-result prog x rs)) (sound inv x rs p)
-
-  @0 runTotalInline-correct : Invariant
-    → ∀ x (@0 rs : Acc x) → Pre x → Post x (runTotalInline prog x rs)
-  runTotalInline-correct inv x rs p =
-    subst (Post x) (sym (runTotalInline-result prog x rs)) (sound inv x rs p)
+    runTotal-correct : ∀ x (@0 rs : Acc x) → Pre x → Post x (runTotal prog x rs)
+    runTotal-correct x rs p =
+      subst (Post x) (sym (runTotal-result prog x rs)) (sound x rs p)

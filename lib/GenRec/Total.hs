@@ -1,9 +1,8 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 module GenRec.Total
-  (Total(..), runTotal, runTotalInline)
+  (Total(..), runTotal)
 where
 
-import GHC.Exts (inline)
 import GenRec.Class (RecProg, Recurse(recurse))
 
 newtype Total i o a = MkTotal{unTotal :: (i -> o) -> a}
@@ -15,14 +14,6 @@ runTotal prog = \ x -> go x
     go x = unTotal (prog x) go
 
 {-# INLINE runTotal #-}
-
-runTotalInline :: forall i o . RecProg (Total i o) i o -> i -> o
-runTotalInline prog = \ x -> go x
-  where
-    go :: i -> o
-    go x = unTotal (inline prog x) go
-
-{-# INLINE runTotalInline #-}
 
 pureTotal :: a -> Total i o a
 pureTotal x = MkTotal (\ self -> x)

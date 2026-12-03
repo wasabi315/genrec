@@ -7,7 +7,6 @@ open import Haskell.Extra.Refinement
 open import Haskell.Law.Equality using (subst; cong; sym; trans)
 
 open import GenRec.Class
-open import GenRec.Inline
 open import GenRec.Reflection
 open import GenRec.Size
 
@@ -202,26 +201,12 @@ module _ (prog : RecProg (Total i o) i o) where
     {-# COMPILE AGDA2HS runTotal #-}
     {-# FOREIGN AGDA2HS {-# INLINE runTotal #-} #-}
 
-    runTotalInline : ∀ x → @0 Acc x → o x
-    runTotalInline = λ x rs → go .force x (Acc→Graph x rs) .value
-      module RunTotalInline where
-        go : ■ EvalSelf s
-        go .force ⦃ refl ⦄ x r = inline prog x .unTotal go r
-    {-# COMPILE AGDA2HS runTotalInline #-}
-    {-# FOREIGN AGDA2HS {-# INLINE runTotalInline #-} #-}
-
     @0 runTotal-result : ∀ x (@0 rs : Acc x) → runTotal x rs ≡ result x rs
     runTotal-result x rs = sym (RunTotal.go .force x _ .proof)
-
-    @0 runTotalInline-result : ∀ x (@0 rs : Acc x) → runTotalInline x rs ≡ result x rs
-    runTotalInline-result x rs = sym (RunTotalInline.go .force x _ .proof)
 
 
   @0 runTotal-irr-Acc : ∀ {x} (rs rs′ : Acc x) → runTotal x rs ≡ runTotal x rs′
   runTotal-irr-Acc rs rs′ = cong (λ rs → runTotal _ rs) (isPropAcc rs rs′)
-
-  @0 runTotalInline-irr-Acc : ∀ {x} (rs rs′ : Acc x) → runTotalInline x rs ≡ runTotalInline x rs′
-  runTotalInline-irr-Acc rs rs′ = cong (λ rs → runTotalInline _ rs) (isPropAcc rs rs′)
 
 
 private

@@ -1,54 +1,36 @@
 {-# LANGUAGE ScopedTypeVariables #-}
 module GenRec.DepthBound
-  (DepthBound(..), runDepthBound, runDepthBoundInline)
+  (DepthBound(..), runDepthBound)
 where
 
-import GHC.Exts (inline)
 import GenRec.Class (RecProg, Recurse(recurse))
 import Numeric.Natural (Natural)
 
-data Depth = Zero
-           | Suc Depth
-
-natToDepth :: Natural -> Depth
-natToDepth n
-  = if n == 0 then Zero else
-      case pred n of
-          n -> Suc (natToDepth n)
-
 newtype DepthBound i o a = DepthBound{unDepthBound ::
-                                      (Depth -> i -> Maybe o) -> Depth -> Maybe a}
+                                      (i -> Maybe o) -> Maybe a}
 
 runDepthBound ::
               forall i o .
                 RecProg (DepthBound i o) i o -> Natural -> i -> Maybe o
-runDepthBound f d = go (natToDepth d)
+runDepthBound f = \ d -> go (succ d)
   where
-    go :: Depth -> i -> Maybe o
-    go n x = unDepthBound (f x) go n
+    go :: Natural -> i -> Maybe o
+    go d x = if d == 0 then Nothing else step x (pred d)
+    step :: i -> Natural -> Maybe o
+    step x d = unDepthBound (f x) (go d)
 
 {-# INLINE runDepthBound #-}
 
-runDepthBoundInline ::
-                    forall i o .
-                      RecProg (DepthBound i o) i o -> Natural -> i -> Maybe o
-runDepthBoundInline f d = go (natToDepth d)
-  where
-    go :: Depth -> i -> Maybe o
-    go n x = unDepthBound (inline f x) go n
-
-{-# INLINE runDepthBoundInline #-}
-
 pureDB :: a -> DepthBound i o a
-pureDB x = DepthBound (\ _ _ -> Just x)
+pureDB x = DepthBound (\ _ -> Just x)
 
 bindDB ::
        DepthBound i o a -> (a -> DepthBound i o b) -> DepthBound i o b
 bindDB m k
   = DepthBound
-      (\ self n ->
-         do x <- unDepthBound m self n
-            unDepthBound (k x) self n)
+      (\ self ->
+         do x <- unDepthBound m self
+            unDepthBound (k x) self)
 
 instance Functor (DepthBound i o) where
     fmap = \ f m -> bindDB m (pureDB . f)
@@ -61,10 +43,5 @@ instance Monad (DepthBound i o) where
     (>>=) = bindDB
 
 instance Recurse i o (DepthBound i o) where
-    recurse x
-      = DepthBound
-          (\ self n ->
-             case n of
-                 Zero -> Nothing
-                 Suc n -> self n x)
+    recurse x = DepthBound (\ self -> self x)
 

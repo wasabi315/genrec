@@ -15,6 +15,7 @@ open import GenRec
 module Fib where
   open import Haskell.Law.Eq
   open import Haskell.Law.Equality
+  open import Haskell.Law.Maybe
   open import Haskell.Extra.Dec
   open import Haskell.Extra.Nat
   open import Agda.Builtin.Equality.Rewrite
@@ -55,8 +56,12 @@ module Fib where
   ∀FibAcc (2+ n) = acc (∀FibAcc (suc n) , ∀FibAcc n , tt)
 
   fib : Nat → Nat
-  fib n = runTotalInline fib' n (∀FibAcc n)
+  fib n = runTotal fib' n (∀FibAcc n)
   {-# COMPILE AGDA2HS fib #-}
+
+  fibDepthBound : Nat → Nat → Maybe Nat
+  fibDepthBound d n = runDepthBound fib' d n
+  {-# COMPILE AGDA2HS fibDepthBound #-}
 
   fibSpec : Nat → Nat
   fibSpec 0      = 0
@@ -64,22 +69,38 @@ module Fib where
   fibSpec (2+ n) = fibSpec (suc n) + fibSpec n
 
   -- reasoning
+  module _ where
+    open import GenRec.Total.Correctness as T using (Spec)
+    import GenRec.DepthBound.Correctness as D
 
-  open import GenRec.Total.Correctness
+    private
+      spec : Spec Nat (λ _ → Nat)
+      spec = record {Pre = λ _ → ⊤; Post = λ n m → m ≡ fibSpec n}
 
-  private
-    spec : Spec Nat (λ _ → Nat)
-    spec = record {Pre = λ _ → ⊤; Post = λ n m → m ≡ fibSpec n}
+      module @0 M = T.Correctness fib' spec
+      module @0 N = D.Correctness fib' spec
 
-    open module @0 I = Invariant (λ n → fib' n .desc) spec
+      @0 fibInvariant : M.Invariant
+      fibInvariant 0      _ = refl
+      fibInvariant 1      _ = refl
+      fibInvariant (2+ n) _ = tt , λ _ p₁ → tt , λ _ p₂ → cong₂ _+_ p₁ p₂
 
-    @0 fibInvariant : Invariant
-    fibInvariant 0      _ = refl
-    fibInvariant 1      _ = refl
-    fibInvariant (2+ n) _ = tt , λ _ p₁ → tt , λ _ p₂ → cong₂ _+_ p₁ p₂
+      @0 fibDBInvariant : N.Invariant
+      fibDBInvariant ih 0 _ refl = refl
+      fibDBInvariant ih 1 _ refl = refl
+      fibDBInvariant {self} ih (2+ n) _ h
+        with Just r ← self (suc n) in eq₁
+        with Just s ← self n in eq₂
+        with refl ← h
+        = cong₂ _+_ (ih (suc n) _ eq₁) (ih n _ eq₂)
 
-  @0 fib≡fibSpec′ : ∀ n → fib n ≡ fibSpec n
-  fib≡fibSpec′ n = runTotalInline-correct fib' spec fibInvariant n (∀FibAcc n) tt
+    @0 fib-correct : ∀ n → fib n ≡ fibSpec n
+    fib-correct n = M.runTotal-correct fibInvariant n (∀FibAcc n) tt
+
+    @0 fibDepthBound-correct : ∀ d n {r}
+      → runDepthBound fib' d n ≡ Just r
+      → r ≡ fibSpec n
+    fibDepthBound-correct d n = N.runDepthBound-correct fibDBInvariant d n tt
 
 --------------------------------------------------------------------------------
 -- Example: Quick sort
@@ -99,7 +120,7 @@ module Quicksort where
   {-# FOREIGN AGDA2HS {-# INLINE quicksort' #-} #-}
 
   quicksortDepthBound : ⦃ Ord a ⦄ → List a → Maybe (List a)
-  quicksortDepthBound xs = runDepthBoundInline quicksort' 100 xs
+  quicksortDepthBound xs = runDepthBound quicksort' 100 xs
   {-# COMPILE AGDA2HS quicksortDepthBound #-}
 
   module @0 _ ⦃ _ : Ord a ⦄ where
@@ -140,7 +161,7 @@ module Quicksort where
           , tt )
 
   quicksort : ⦃ Ord a ⦄ → List a → List a
-  quicksort xs = runTotalInline quicksort' xs (∀QuicksortAcc xs)
+  quicksort xs = runTotal quicksort' xs (∀QuicksortAcc xs)
   {-# COMPILE AGDA2HS quicksort #-}
 
 --------------------------------------------------------------------------------
@@ -169,7 +190,7 @@ module Norm where
   {-# FOREIGN AGDA2HS {-# INLINE norm #-} #-}
 
   normaliseDepthBound : Expr → Maybe Expr
-  normaliseDepthBound e = runDepthBoundInline norm 100 e
+  normaliseDepthBound e = runDepthBound norm 100 e
   {-# COMPILE AGDA2HS normaliseDepthBound #-}
 
   private module @0 _ where
@@ -300,5 +321,5 @@ module Norm where
         in acc (r₁ , r₂ , r₃ , tt)
 
   normalise : Expr → Expr
-  normalise e = runTotalInline norm e (∀NormAcc e)
+  normalise e = runTotal norm e (∀NormAcc e)
   {-# COMPILE AGDA2HS normalise #-}
