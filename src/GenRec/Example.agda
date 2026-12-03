@@ -46,7 +46,6 @@ module Fib where
       caseNat n (pure 1) λ n →
       _+_ <$> recurse (suc n) <*> recurse n
   {-# COMPILE AGDA2HS fib' #-}
-  {-# FOREIGN AGDA2HS {-# INLINE fib' #-} #-}
 
   open module @0 A = Acc (λ n → fib' n .desc)
 
@@ -117,7 +116,6 @@ module Quicksort where
           <$> recurse small
           <*> recurse big
   {-# COMPILE AGDA2HS quicksort' #-}
-  {-# FOREIGN AGDA2HS {-# INLINE quicksort' #-} #-}
 
   quicksortDepthBound : ⦃ Ord a ⦄ → List a → Maybe (List a)
   quicksortDepthBound xs = runDepthBound quicksort' 100 xs
@@ -171,7 +169,7 @@ module Norm where
 
   data Expr : Type where
     Atom : String → Expr
-    If : (cond then else : Expr) → Expr
+    If   : (co th el : Expr) → Expr
 
   {-# COMPILE AGDA2HS Expr deriving (Show) #-}
 
@@ -187,141 +185,33 @@ module Norm where
       e₂ ← recurse (If el' th el)
       recurse (If co e₁ e₂)
   {-# COMPILE AGDA2HS norm #-}
-  {-# FOREIGN AGDA2HS {-# INLINE norm #-} #-}
 
   normaliseDepthBound : Expr → Maybe Expr
   normaliseDepthBound e = runDepthBound norm 100 e
   {-# COMPILE AGDA2HS normaliseDepthBound #-}
 
   private module @0 _ where
-    open import Data.Nat hiding (_+_; _*_)
-    open import Data.Nat.Induction hiding (Acc; acc)
-    open import Data.Nat.Properties
-    open import Data.Product
-    open import Function
-    open import Induction
-    open import Induction.WellFounded hiding (Acc; acc)
-    open import Tactic.Cong
-    import Relation.Binary.Construct.On as On
-
-    open ≤-Reasoning
     open Acc (λ e → norm e .desc)
 
-    private
+    -- results are normal forms, which terminate again
+    again : ∀ {e} (rs : Acc e) → Acc (result e rs)
+    again {Atom _}            (acc _)                = acc _
+    again {If (Atom _) _ _}   (acc (r₁ , r₂ , _))    = acc (again r₁ , again r₂ , _)
+    again {If (If _ _ _) _ _} (acc (_ , _ , rs , _)) = again rs
 
-      ∣_∣ : Expr → ℕ
-      ∣ Atom _ ∣ = 1
-      ∣ If co th el ∣ = ∣ co ∣ * (1 + ∣ th ∣ + ∣ el ∣)
-
-      _≺_ _≼_ : Expr → Expr → Type
-      _≺_ = _<_ on ∣_∣
-      _≼_ = _≤_ on ∣_∣
-
-      ≺-wellFounded : WellFounded _≺_
-      ≺-wellFounded = On.wellFounded ∣_∣ <-wellFounded
-
-      open All ≺-wellFounded using () renaming (wfRec to ≺-rec)
-
-      0<∣_∣ : ∀ e → 0 < ∣ e ∣
-      0<∣ Atom _ ∣ = 0<1+n
-      0<∣ If co th el ∣ = (*-mono-< (0<∣ co ∣) 0<1+n)
-
-      NonZero∣_∣ : ∀ e → NonZero ∣ e ∣
-      NonZero∣ e ∣ = >-nonZero 0<∣ e ∣
-
-      lemma1 : ∀ x th el → th ≺ If (Atom x) th el
-      lemma1 x th el = begin
-        suc ∣ th ∣                 ≤⟨ +-monoʳ-≤ 1 (m≤m+n ∣ th ∣ ∣ el ∣) ⟩
-        suc (∣ th ∣ + ∣ el ∣)      ≡⟨ cong suc (+-identityʳ _) ⟨
-        suc (∣ th ∣ + ∣ el ∣ + 0)  ∎
-
-      lemma2 : ∀ x th el → el ≺ If (Atom x) th el
-      lemma2 x th el = begin
-        suc ∣ el ∣                 ≤⟨ +-monoʳ-≤ 1 (m≤n+m ∣ el ∣ ∣ th ∣) ⟩
-        suc (∣ th ∣ + ∣ el ∣)      ≡⟨ cong suc (+-identityʳ _) ⟨
-        suc (∣ th ∣ + ∣ el ∣ + 0)  ∎
-
-      lemma3 : ∀ co th' el' th el → If th' th el ≺ If (If co th' el') th el
-      lemma3 co th' el' th el =
-        begin-strict
-          ∣ th' ∣ * suc (∣ th ∣ + ∣ el ∣)
-        <⟨ *-monoˡ-< (suc (∣ th ∣ + ∣ el ∣)) (begin
-            suc ∣ th' ∣                       ≤⟨ s≤s (m≤m+n _ _) ⟩
-            suc (∣ th' ∣ + ∣ el' ∣)           ≤⟨ m≤n*m _ _ ⦃ NonZero∣ co ∣ ⦄ ⟩
-            ∣ co ∣ * suc (∣ th' ∣ + ∣ el' ∣)  ∎)
-        ⟩
-          ∣ co ∣ * suc (∣ th' ∣ + ∣ el' ∣) * suc (∣ th ∣ + ∣ el ∣)
-        ∎
-
-      lemma4 : ∀ co th' el' th el → If el' th el ≺ If (If co th' el') th el
-      lemma4 co th' el' th el =
-        begin-strict
-          ∣ el' ∣ * suc (∣ th ∣ + ∣ el ∣)
-        <⟨ *-monoˡ-< (suc (∣ th ∣ + ∣ el ∣)) (begin
-            suc ∣ el' ∣                       ≤⟨ s≤s (m≤n+m _ _) ⟩
-            suc (∣ th' ∣ + ∣ el' ∣)           ≤⟨ m≤n*m _ _ ⦃ NonZero∣ co ∣ ⦄ ⟩
-            ∣ co ∣ * suc (∣ th' ∣ + ∣ el' ∣)  ∎)
-        ⟩
-          ∣ co ∣ * suc (∣ th' ∣ + ∣ el' ∣) * suc (∣ th ∣ + ∣ el ∣)
-        ∎
-
-      lemma5 : ∀ co th' el' th el th'' el''
-        → th'' ≼ If th' th el
-        → el'' ≼ If el' th el
-        → If co th'' el'' ≺ If (If co th' el') th el
-      lemma5 co th' el' th el th'' el'' h₁ h₂ =
-        begin-strict
-          ∣ co ∣ * suc (∣ th'' ∣ + ∣ el'' ∣)
-        ≤⟨ *-monoʳ-≤ ∣ co ∣ (s≤s (+-mono-≤ h₁ h₂)) ⟩
-          ∣ co ∣ * suc ⌞ ∣ th' ∣ * suc (∣ th ∣ + ∣ el ∣) + ∣ el' ∣ * suc (∣ th ∣ + ∣ el ∣) ⌟
-        ≡⟨ cong! (*-distribʳ-+ _ ∣ th' ∣ ∣ el' ∣) ⟨
-          ∣ co ∣ * suc ((∣ th' ∣ + ∣ el' ∣) * suc (∣ th ∣ + ∣ el ∣))
-        <⟨ *-monoʳ-< _ ⦃ NonZero∣ co ∣ ⦄
-            (+-monoˡ-< _ (s<s (+-mono-<-≤ 0<∣ th ∣ (<⇒≤ 0<∣ el ∣))))
-        ⟩
-          ∣ co ∣ * (suc (∣ th ∣ + ∣ el ∣) + (∣ th' ∣ + ∣ el' ∣) * suc (∣ th ∣ + ∣ el ∣))
-        ≡⟨ *-assoc ∣ co ∣ _ _ ⟨
-          ∣ co ∣ * suc (∣ th' ∣ + ∣ el' ∣) * suc (∣ th ∣ + ∣ el ∣)
-        ∎
-
-      norm≼ : ∀ e (rs : Acc e) → result e rs ≼ e
-      norm≼ (Atom _) (acc _) = ≤-refl
-      norm≼ (If (Atom _) th el) (acc (r₁ , r₂ , tt)) =
-        s≤s (+-monoˡ-≤ _ (+-mono-≤ (norm≼ th r₁) (norm≼ el r₂)))
-      norm≼ (If (If co th' el') th el) (acc (r₁ , r₂ , r₃ , tt))
-        using e₁ ← result (If th' th el) r₁
-        using e₂ ← result (If el' th el) r₂ =
-        begin
-          ∣ result (If co e₁ e₂) r₃ ∣
-        ≤⟨ norm≼ (If co e₁ e₂) r₃ ⟩
-          ∣ co ∣ * suc (∣ e₁ ∣ + ∣ e₂ ∣)
-        ≤⟨ *-monoʳ-≤ ∣ co ∣ (s≤s (+-mono-≤ (norm≼ (If th' th el) r₁) (norm≼ (If el' th el) r₂))) ⟩
-          ∣ co ∣ * suc ⌞ ∣ th' ∣ * suc (∣ th ∣ + ∣ el ∣) + (∣ el' ∣ * suc (∣ th ∣ + ∣ el ∣)) ⌟
-        ≡⟨ cong! (*-distribʳ-+ _ ∣ th' ∣ ∣ el' ∣) ⟨
-          ∣ co ∣ * suc ((∣ th' ∣ + ∣ el' ∣) * suc (∣ th ∣ + ∣ el ∣))
-        ≤⟨ *-monoʳ-≤ ∣ co ∣ (+-monoʳ-≤ 1 (m≤n+m _ (∣ th ∣ + ∣ el ∣))) ⟩
-          ∣ co ∣ * (suc (∣ th ∣ + ∣ el ∣) + (∣ th' ∣ + ∣ el' ∣) * suc (∣ th ∣ + ∣ el ∣))
-        ≡⟨ *-assoc ∣ co ∣ _ _ ⟨
-          ∣ co ∣ * suc (∣ th' ∣ + ∣ el' ∣) * suc (∣ th ∣ + ∣ el ∣)
-        ∎
-
-    ∀NormAcc : ∀ e → Acc e
-    ∀NormAcc = ≺-rec _ Acc λ where
-      (Atom _) _ → acc tt
-      (If (Atom x) th el) rs →
-        let r₁ = rs (lemma1 x th el)
-            r₂ = rs (lemma2 x th el)
-        in acc (r₁ , r₂ , tt)
-      (If (If co th' el') th el) rs →
-        let r₁ = rs (lemma3 co th' el' th el)
-            e₁ = result (If th' th el) r₁
-            r₂ = rs (lemma4 co th' el' th el)
-            e₂ = result (If el' th el) r₂
-            r₃ = rs (lemma5 co th' el' th el e₁ e₂ (norm≼ _ r₁) (norm≼ _ r₂))
-        in acc (r₁ , r₂ , r₃ , tt)
+    normTotal : ∀ e → Acc e × (∀ {t f} → Acc t → Acc f → Acc (If e t f))
+    normTotal (Atom _) = acc _ , λ rt rf → acc (rt , rf , _)
+    normTotal (If co th el)
+      using _   , ifCo ← normTotal co
+      using rth , ifTh ← normTotal th
+      using rel , ifEl ← normTotal el
+      = ifCo rth rel , λ rt rf →
+        let r₁ = ifTh rt rf
+            r₂ = ifEl rt rf
+        in acc (r₁ , r₂ , ifCo (again r₁) (again r₂) , _)
 
   normalise : Expr → Expr
-  normalise e = runTotal norm e (∀NormAcc e)
+  normalise e = runTotal norm e (normTotal e .fst)
   {-# COMPILE AGDA2HS normalise #-}
 
 --------------------------------------------------------------------------------
@@ -339,9 +229,9 @@ module McCarthy where
 
   private
     @0 shrink : ∀ n m {k} → (n <ᵇ m + k) ≡ False → IsFalse (n <ᵇ m)
-    shrink _ zero _ = it
-    shrink zero (suc m) ()
+    shrink _       zero    _ = it
     shrink (suc n) (suc m) h = shrink n m h
+    shrink zero    (suc m) ()
 
     f91' : Nat ↬ Nat
     f91' n =
@@ -350,18 +240,17 @@ module McCarthy where
       else
         pure (_-_ n 10 ⦃ shrink n 10 it ⦄)
   {-# COMPILE AGDA2HS f91' #-}
-  {-# FOREIGN AGDA2HS {-# INLINE f91' #-} #-}
 
   spec91 : Nat → Nat
   spec91 n = 91 + (n ∸ 101)
 
   private module @0 _ where
-    open import GenRec.Total.Correctness as T using (Spec)
+    open import GenRec.Total.Correctness
 
     spec : Spec Nat (λ _ → Nat)
     spec = record {Pre = λ _ → ⊤; Post = λ n m → m ≡ spec91 n}
 
-    open T.TotalCorrectness f91' spec (On.wellFounded (101 ∸_) <-wellFounded) public
+    open TotalCorrectness f91' spec (On.wellFounded (101 ∸_) <-wellFounded) public
 
     f91Invariant : Invariant
     f91Invariant n _ with n <ᵇ 101 | <ᵇ-reflects-< n 101
@@ -373,8 +262,8 @@ module McCarthy where
             _ refl → cong (91 +_) (m≤n⇒m∸n≡0 (∸-monoˡ-≤ 90 n≤100))
 
   f91 : Nat → Nat
-  f91 n = runTotal f91' n (runTotal-correct f91Invariant n tt .fst)
+  f91 n = runTotal f91' n (runTotal-correct f91Invariant n _ .fst)
   {-# COMPILE AGDA2HS f91 #-}
 
   @0 f91-correct : ∀ n → f91 n ≡ spec91 n
-  f91-correct n = runTotal-correct f91Invariant n tt .snd
+  f91-correct n = runTotal-correct f91Invariant n _ .snd

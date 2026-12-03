@@ -18,8 +18,6 @@ fib' n
                  case pred n of
                      n -> (+) <$> recurse (succ n) <*> recurse n
 
-{-# INLINE fib' #-}
-
 fib :: Natural -> Natural
 fib n = runTotal fib' n
 
@@ -34,8 +32,6 @@ quicksort' (x : xs)
         (small, big) -> (\ small' big' -> small' ++ (x : big')) <$>
                           recurse small
                           <*> recurse big
-
-{-# INLINE quicksort' #-}
 
 quicksortDepthBound :: Ord a => [a] -> Maybe [a]
 quicksortDepthBound xs = runDepthBound quicksort' 100 xs
@@ -58,8 +54,6 @@ norm (If (If co th' el') th el)
        e₂ <- recurse (If el' th el)
        recurse (If co e₁ e₂)
 
-{-# INLINE norm #-}
-
 normaliseDepthBound :: Expr -> Maybe Expr
 normaliseDepthBound e = runDepthBound norm 100 e
 
@@ -73,8 +67,6 @@ f91' n
       do r <- recurse (11 + n)
          recurse (r :: Natural)
       else pure (n - 10)
-
-{-# INLINE f91' #-}
 
 f91 :: Natural -> Natural
 f91 n = runTotal f91' n

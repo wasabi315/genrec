@@ -2,8 +2,6 @@ module GenRec.Class where
 
 open import Haskell.Prelude
 
-{-# FOREIGN AGDA2HS {-# LANGUAGE UndecidableInstances #-} #-}
-
 private variable
   i : Type
   o : @0 i → Type

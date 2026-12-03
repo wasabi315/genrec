@@ -1,6 +1,4 @@
 {-# LANGUAGE MultiParamTypeClasses #-}
-{-# LANGUAGE UndecidableInstances #-}
-
 module GenRec.Class
   (Recurse(..), RecProg)
 where
