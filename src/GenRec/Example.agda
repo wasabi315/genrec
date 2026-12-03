@@ -77,7 +77,7 @@ module Fib where
       spec : Spec Nat (λ _ → Nat)
       spec = record {Pre = λ _ → ⊤; Post = λ n m → m ≡ fibSpec n}
 
-      module @0 M = T.Correctness fib' spec
+      module @0 M = T.PartialCorrectness fib' spec
       module @0 N = D.Correctness fib' spec
 
       @0 fibInvariant : M.Invariant
@@ -323,3 +323,58 @@ module Norm where
   normalise : Expr → Expr
   normalise e = runTotal norm e (∀NormAcc e)
   {-# COMPILE AGDA2HS normalise #-}
+
+--------------------------------------------------------------------------------
+-- Example: McCarthy's 91 function
+
+module McCarthy where
+  open import Haskell.Prelude using () renaming (_<_ to _<ᵇ_)
+  open import Haskell.Prim using (the; it)
+
+  open import Data.Nat.Base using (_∸_; s≤s)
+  open import Data.Nat.Properties
+  open import Relation.Nullary.Reflects using (ofʸ; ofⁿ)
+  open import Data.Nat.Induction using (<-wellFounded)
+  import Relation.Binary.Construct.On as On
+
+  private
+    @0 shrink : ∀ n m {k} → (n <ᵇ m + k) ≡ False → IsFalse (n <ᵇ m)
+    shrink _ zero _ = it
+    shrink zero (suc m) ()
+    shrink (suc n) (suc m) h = shrink n m h
+
+    f91' : Nat ↬ Nat
+    f91' n =
+      if n <ᵇ 101 then
+        (do r ← recurse (11 + n); recurse (the Nat r))
+      else
+        pure (_-_ n 10 ⦃ shrink n 10 it ⦄)
+  {-# COMPILE AGDA2HS f91' #-}
+  {-# FOREIGN AGDA2HS {-# INLINE f91' #-} #-}
+
+  spec91 : Nat → Nat
+  spec91 n = 91 + (n ∸ 101)
+
+  private module @0 _ where
+    open import GenRec.Total.Correctness as T using (Spec)
+
+    spec : Spec Nat (λ _ → Nat)
+    spec = record {Pre = λ _ → ⊤; Post = λ n m → m ≡ spec91 n}
+
+    open T.TotalCorrectness f91' spec (On.wellFounded (101 ∸_) <-wellFounded) public
+
+    f91Invariant : Invariant
+    f91Invariant n _ with n <ᵇ 101 | <ᵇ-reflects-< n 101
+    ... | False | ofⁿ n≮101 = +-∸-assoc 91 (≮⇒≥ n≮101)
+    ... | True  | ofʸ (s≤s n≤100)
+      rewrite ∸-suc n≤100 | m≤n⇒m∸n≡0 (m≤n⇒m≤1+n n≤100)
+      = s≤s (∸-monoˡ-≤ n (m≤m+n 90 10)) , _ , λ where
+          _ refl → s≤s (∸-monoʳ-≤ 100 (m≤n+m∸n n 90)) , _ , λ where
+            _ refl → cong (91 +_) (m≤n⇒m∸n≡0 (∸-monoˡ-≤ 90 n≤100))
+
+  f91 : Nat → Nat
+  f91 n = runTotal f91' n (runTotal-correct f91Invariant n tt .fst)
+  {-# COMPILE AGDA2HS f91 #-}
+
+  @0 f91-correct : ∀ n → f91 n ≡ spec91 n
+  f91-correct n = runTotal-correct f91Invariant n tt .snd

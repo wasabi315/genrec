@@ -1,5 +1,5 @@
 module GenRec.Example
-  (fib, fibDepthBound, quicksortDepthBound, quicksort, Expr(..), normaliseDepthBound, normalise)
+  (fib, fibDepthBound, quicksortDepthBound, quicksort, Expr(..), normaliseDepthBound, normalise, f91)
 where
 
 import qualified Data.List (partition)
@@ -65,4 +65,17 @@ normaliseDepthBound e = runDepthBound norm 100 e
 
 normalise :: Expr -> Expr
 normalise e = runTotal norm e
+
+f91' ::
+       (Monad m, Recurse Natural Natural m) => RecProg m Natural Natural
+f91' n
+  = if n < 101 then
+      do r <- recurse (11 + n)
+         recurse (r :: Natural)
+      else pure (n - 10)
+
+{-# INLINE f91' #-}
+
+f91 :: Natural -> Natural
+f91 n = runTotal f91' n
 
