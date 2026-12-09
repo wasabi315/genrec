@@ -19,9 +19,13 @@ module Fib where
   open import Induction.WellFounded
 
   private
-    fib' : Nat ↬ᴬ Nat
+    fib' : Nat ↬ Nat
     fib' n = ifDec (iDecIsFalse {n < 2})
-      (let k = n - 2 in _+_ <$> recurse (suc k) <*> recurse k)
+      (do
+        let k = n - 2
+        r ← recurse (suc k)
+        s ← recurse k
+        pure (r + s))
       (pure n)
   {-# COMPILE AGDA2HS fib' #-}
 
@@ -95,13 +99,13 @@ module Quicksort where
   open import Haskell.Data.List
 
   private
-    quicksort' : ⦃ Ord a ⦄ → List a ↬ᴬ List a
+    quicksort' : ⦃ Ord a ⦄ → List a ↬ List a
     quicksort' [] = pure []
     quicksort' (x ∷ xs) = case partition (_<= x) xs of λ where
-      (small , big) →
-        (λ small' big' → small' ++ x ∷ big')
-          <$> recurse small
-          <*> recurse big
+      (small , big) → do
+        small' ← recurse small
+        big' ← recurse big
+        pure $ small' ++ x ∷ big'
   {-# COMPILE AGDA2HS quicksort' #-}
 
   quicksortDepthBound : ⦃ Ord a ⦄ → List a → Maybe (List a)
@@ -139,8 +143,8 @@ module Quicksort where
 
     @0 quicksort-unfold-cons : ∀ x xs
       → quicksort (x ∷ xs)
-      ≡ (case partition (_<= x) xs of λ (small , big) →
-          quicksort small ++ x ∷ quicksort big)
+      ≡ (let small , big = partition (_<= x) xs
+         in quicksort small ++ x ∷ quicksort big)
     quicksort-unfold-cons x xs = runOpenRec-unfold ∀QuicksortAcc (x ∷ xs)
 
 --------------------------------------------------------------------------------

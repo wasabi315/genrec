@@ -31,14 +31,3 @@ syntax MonadRecProg i (λ x → o) = Π x ∈ i ↬ o
 _↬_ : (i o : Type) → Type₁
 i ↬ o = Π _ ∈ i ↬ o
 {-# COMPILE AGDA2HS _↬_ inline #-}
-
-ApplicativeRecProg : (i : Type) → (@0 i → Type) → Type₁
-ApplicativeRecProg i o = ∀ {m} ⦃ _ : Applicative m ⦄ ⦃ _ : Recurse i o m ⦄ → RecProg m i o
-syntax ApplicativeRecProg i (λ x → o) = Π x ∈ i ↬ᴬ o
-{-# COMPILE AGDA2HS ApplicativeRecProg inline #-}
-
-_↬ᴬ_ : (i o : Type) → Type₁
-i ↬ᴬ o = Π _ ∈ i ↬ᴬ o
-{-# COMPILE AGDA2HS _↬ᴬ_ inline #-}
-
-infix 2 MonadRecProg _↬_ ApplicativeRecProg _↬ᴬ_

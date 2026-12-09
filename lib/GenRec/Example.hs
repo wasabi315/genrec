@@ -11,11 +11,13 @@ import qualified GenRec.OpenRec as ByAcc (runOpenRec)
 import Numeric.Natural (Natural)
 
 fib' ::
-       (Applicative m, Recurse Natural Natural m) =>
-       RecProg m Natural Natural
+       (Monad m, Recurse Natural Natural m) => RecProg m Natural Natural
 fib' n
   = if not (n < 2) then
-      (+) <$> recurse (succ (n - 2)) <*> recurse (n - 2) else pure n
+      do r <- recurse (succ (n - 2))
+         s <- recurse (n - 2)
+         pure (r + s)
+      else pure n
 
 fibDepthBound :: Natural -> Natural -> Maybe Natural
 fibDepthBound d n = runDepthBound fib' d n
@@ -24,13 +26,13 @@ fib :: Natural -> Natural
 fib n = ByAcc.runOpenRec fib' n
 
 quicksort' ::
-             (Ord a, Applicative m, Recurse [a] [a] m) => RecProg m [a] [a]
+             (Ord a, Monad m, Recurse [a] [a] m) => RecProg m [a] [a]
 quicksort' [] = pure []
 quicksort' (x : xs)
   = case Data.List.partition (<= x) xs of
-        (small, big) -> (\ small' big' -> small' ++ (x : big')) <$>
-                          recurse small
-                          <*> recurse big
+        (small, big) -> do small' <- recurse small
+                           big' <- recurse big
+                           pure $ small' ++ (x : big')
 
 quicksortDepthBound :: Ord a => [a] -> Maybe [a]
 quicksortDepthBound xs = runDepthBound quicksort' 100 xs
