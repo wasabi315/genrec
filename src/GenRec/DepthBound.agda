@@ -7,7 +7,7 @@ open import Haskell.Extra.Refinement
 open import Haskell.Law.Eq
 
 open import GenRec.Class
-open import GenRec.Reflection
+open import GenRec.DeriveMonad
 
 private variable
   i : Type
@@ -47,20 +47,11 @@ private
     { unDepthBound = λ self → m .unDepthBound self >>= λ x → k x .unDepthBound self }
   {-# COMPILE AGDA2HS bindDB #-}
 
+unquoteDecl iFunctorDepthBound iApplicativeDepthBound iMonadDepthBound =
+  deriveMonadHs iFunctorDepthBound iApplicativeDepthBound iMonadDepthBound
+    (quote pureDB) (quote bindDB)
 
 instance
-  iFunctorDepthBound     : Functor (DepthBound i o)
-  iApplicativeDepthBound : Applicative (DepthBound i o)
-  iMonadDepthBound       : Monad (DepthBound i o)
-
-  iFunctorDepthBound     = record {DefaultFunctor (functorVia pureDB bindDB)}
-  iApplicativeDepthBound = record {DefaultApplicative (applicativeVia pureDB bindDB)}
-  iMonadDepthBound       = record {DefaultMonad (monadVia bindDB)}
-
   iRecurseDepthBound : Recurse i o (DepthBound i o)
   iRecurseDepthBound .recurse x = record { unDepthBound = λ self → self x }
-
-  {-# COMPILE AGDA2HS iFunctorDepthBound     #-}
-  {-# COMPILE AGDA2HS iApplicativeDepthBound #-}
-  {-# COMPILE AGDA2HS iMonadDepthBound       #-}
-  {-# COMPILE AGDA2HS iRecurseDepthBound     #-}
+  {-# COMPILE AGDA2HS iRecurseDepthBound #-}

@@ -9,8 +9,8 @@ open import Haskell.Law.Equality using (subst; cong; sym)
 open import Induction.WellFounded
 
 open import GenRec.Class
-open import GenRec.Reflection
 open import GenRec.Free
+open import GenRec.DeriveMonad
 
 private
   variable
@@ -70,27 +70,18 @@ private
         in z ⟨ p , ε ⟩
   {-# COMPILE AGDA2HS recurseOpenRec #-}
 
-
-instance
-  iFunctorOpenRec     : Functor (OpenRec i o)
-  iApplicativeOpenRec : Applicative (OpenRec i o)
-  iMonadOpenRec       : Monad (OpenRec i o)
-
-  iFunctorOpenRec     = record {DefaultFunctor (functorVia pureOpenRec bindOpenRec)}
-  iApplicativeOpenRec = record {DefaultApplicative (applicativeVia pureOpenRec bindOpenRec)}
-  iMonadOpenRec       = record {DefaultMonad (monadVia bindOpenRec)}
-
-  iRecurseOpenRec : Recurse i o (OpenRec i o)
-  iRecurseOpenRec .recurse = recurseOpenRec
-
-  {-# COMPILE AGDA2HS iFunctorOpenRec     #-}
-  {-# COMPILE AGDA2HS iApplicativeOpenRec #-}
-  {-# COMPILE AGDA2HS iMonadOpenRec       #-}
-  {-# COMPILE AGDA2HS iRecurseOpenRec     #-}
-
 {-# DISPLAY MkOpenRec (PureOpenRec.go x)    = pure x    #-}
 {-# DISPLAY MkOpenRec (BindOpenRec.go m k)  = m >>= k   #-}
 {-# DISPLAY MkOpenRec (RecurseOpenRec.go x) = recurse x #-}
+
+unquoteDecl iFunctorOpenRec iApplicativeOpenRec iMonadOpenRec =
+  deriveMonadHs iFunctorOpenRec iApplicativeOpenRec iMonadOpenRec
+    (quote pureOpenRec) (quote bindOpenRec)
+
+instance
+  iRecurseOpenRec : Recurse i o (OpenRec i o)
+  iRecurseOpenRec .recurse = recurseOpenRec
+  {-# COMPILE AGDA2HS iRecurseOpenRec #-}
 
 --------------------------------------------------------------------------------
 

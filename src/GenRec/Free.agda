@@ -6,7 +6,7 @@ open import Haskell.Extra.Sigma
 open import Haskell.Law.Equality
 
 open import GenRec.Class
-open import GenRec.Reflection
+open import GenRec.DeriveMonad
 
 private
   variable
@@ -31,16 +31,11 @@ private
   bindFree (Pure a)   k = k a
   bindFree (Call x j) k = Call x λ o → bindFree (j o) k
 
+unquoteDecl iFunctorFree iApplicativeFree iMonadFree =
+  deriveMonad iFunctorFree iApplicativeFree iMonadFree
+    (quote pureFree) (quote bindFree)
 
 instance
-  iFunctorFree     : Functor (Free i o)
-  iApplicativeFree : Applicative (Free i o)
-  iMonadFree       : Monad (Free i o)
-
-  iFunctorFree     = record {DefaultFunctor (functorVia pureFree bindFree)}
-  iApplicativeFree = record {DefaultApplicative (applicativeVia pureFree bindFree)}
-  iMonadFree       = record {DefaultMonad (monadVia bindFree)}
-
   iRecurseFree : Recurse i o (Free i o)
   iRecurseFree .recurse x = Call x Pure
 
