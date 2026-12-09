@@ -1,5 +1,7 @@
 module GenRec where
 
-open import GenRec.Class      public
-open import GenRec.DepthBound public
-open import GenRec.Total      public
+import GenRec.Class
+import GenRec.OpenRec
+import GenRec.OpenRec.Correctness
+import GenRec.DepthBound
+import GenRec.DepthBound.Correctness

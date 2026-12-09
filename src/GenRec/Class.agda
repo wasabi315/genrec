@@ -17,6 +17,8 @@ open Recurse ⦃ ... ⦄ public
 
 {-# COMPILE AGDA2HS Recurse class #-}
 
+{-# DISPLAY Recurse.recurse _ x = recurse x #-}
+
 RecProg : (Type → Type) → (i : Type) → (@0 i → Type) → Type
 RecProg m i o = (x : i) → m (o x)
 {-# COMPILE AGDA2HS RecProg #-}

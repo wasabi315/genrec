@@ -1,66 +1,53 @@
-{-# OPTIONS --rewriting #-}
-
 module GenRec.Example where
 
 open import Haskell.Prelude hiding (_<_; All; _,_,_) renaming (_,_ to infixr 4 _,_)
 open import Haskell.Law.Equality using (cong)
-open import Haskell.Extra.Refinement
 open import Haskell.Extra.Sigma renaming (_,_ to infixr 4 _,_)
 
-open import GenRec
+open import GenRec.Class
+open import GenRec.OpenRec
+open import GenRec.DepthBound
 
 --------------------------------------------------------------------------------
 -- Example: Naive Fibonacci
 
 module Fib where
-  open import Haskell.Law.Eq
-  open import Haskell.Law.Equality
-  open import Haskell.Law.Maybe
-  open import Haskell.Extra.Dec
-  open import Haskell.Extra.Nat
-  open import Agda.Builtin.Equality.Rewrite
+  open import Haskell.Prelude using (_<_)
+  open import Haskell.Law.Equality using (cong₂)
+  open import Haskell.Extra.Dec using (ifDec; iDecIsFalse)
   open import Data.Nat.Base using (2+)
-
-  opaque
-    caseNat : Nat → a → (Nat → a) → a
-    caseNat n z s =
-      ifDec (n ≟ 0) z λ ⦃ n≠0 ⦄ →
-      case predNat n n≠0 of λ where
-        (n ⟨⟩) → s n
-    {-# COMPILE AGDA2HS caseNat inline #-}
-
-    caseNatZero : (z : a) (s : Nat → a) → caseNat 0 z s ≡ z
-    caseNatZero z s = refl
-    {-# REWRITE caseNatZero #-}
-
-    caseNatSuc : ∀ n (z : a) (s : Nat → a) → caseNat (suc n) z s ≡ s n
-    caseNatSuc n z s with predNat (suc n) (isEquality (suc n) 0)
-    ... | m ⟨ refl ⟩ = refl
-    {-# REWRITE caseNatSuc  #-}
-
+  open import Induction.WellFounded
 
   private
     fib' : Nat ↬ᴬ Nat
-    fib' n =
-      caseNat n (pure 0) λ n →
-      caseNat n (pure 1) λ n →
-      _+_ <$> recurse (suc n) <*> recurse n
+    fib' n = ifDec (iDecIsFalse {n < 2})
+      (let k = n - 2 in _+_ <$> recurse (suc k) <*> recurse k)
+      (pure n)
   {-# COMPILE AGDA2HS fib' #-}
-
-  open module @0 A = Acc (λ n → fib' n .desc)
-
-  @0 ∀FibAcc : ∀ n → Acc n
-  ∀FibAcc 0      = acc tt
-  ∀FibAcc 1      = acc tt
-  ∀FibAcc (2+ n) = acc (∀FibAcc (suc n) , ∀FibAcc n , tt)
-
-  fib : Nat → Nat
-  fib n = runTotal fib' n (∀FibAcc n)
-  {-# COMPILE AGDA2HS fib #-}
 
   fibDepthBound : Nat → Nat → Maybe Nat
   fibDepthBound d n = runDepthBound fib' d n
   {-# COMPILE AGDA2HS fibDepthBound #-}
+
+  open ByAcc fib'
+
+  private
+    @0 ∀FibAcc : WellFounded _↜_
+    ∀FibAcc 0      = acc λ ()
+    ∀FibAcc 1      = acc λ ()
+    ∀FibAcc (2+ n) = acc λ where
+      here           → ∀FibAcc (suc n)
+      (there _ here) → ∀FibAcc n
+
+  fib : Nat → Nat
+  fib n = runOpenRec n (∀FibAcc n)
+  {-# COMPILE AGDA2HS fib #-}
+
+  @0 fib-unfold : ∀ n → fib (2+ n) ≡ fib (suc n) + fib n
+  fib-unfold n = runOpenRec-unfold ∀FibAcc (2+ n)
+
+  _ : ∀ n → fib (2+ n) ≡ fib (suc n) + fib n
+  _ = λ _ → refl
 
   fibSpec : Nat → Nat
   fibSpec 0      = 0
@@ -69,15 +56,15 @@ module Fib where
 
   -- reasoning
   module _ where
-    open import GenRec.Total.Correctness as T using (Spec)
+    open import GenRec.OpenRec.Correctness as T using (Spec)
     import GenRec.DepthBound.Correctness as D
 
     private
       spec : Spec Nat (λ _ → Nat)
       spec = record {Pre = λ _ → ⊤; Post = λ n m → m ≡ fibSpec n}
 
-      module @0 M = T.PartialCorrectness fib' spec
-      module @0 N = D.Correctness fib' spec
+      module M = T.PartialCorrectness fib' spec
+      module N = D.Correctness fib' spec
 
       @0 fibInvariant : M.Invariant
       fibInvariant 0      _ = refl
@@ -94,7 +81,7 @@ module Fib where
         = cong₂ _+_ (ih (suc n) _ eq₁) (ih n _ eq₂)
 
     @0 fib-correct : ∀ n → fib n ≡ fibSpec n
-    fib-correct n = M.runTotal-correct fibInvariant n (∀FibAcc n) tt
+    fib-correct n = M.runOpenRec-correct fibInvariant n (∀FibAcc n) tt
 
     @0 fibDepthBound-correct : ∀ d n {r}
       → runDepthBound fib' d n ≡ Just r
@@ -121,46 +108,40 @@ module Quicksort where
   quicksortDepthBound xs = runDepthBound quicksort' 100 xs
   {-# COMPILE AGDA2HS quicksortDepthBound #-}
 
-  module @0 _ ⦃ _ : Ord a ⦄ where
-    open import Data.Nat hiding (_+_; _*_)
-    open import Data.Nat.Induction hiding (Acc; acc)
-    open import Data.Nat.Properties
-    open import Function using (_on_)
-    open import Induction
-    open import Induction.WellFounded hiding (Acc; acc)
+  module _ ⦃ _ : Ord a ⦄ where
+    open import Data.Nat.Base using (_<_; _≤_; s≤s)
+    open import Data.Nat.Induction using (<-wellFounded)
+    open import Data.Nat.Properties using (≤-refl; m≤n⇒m≤1+n)
+    open import Induction.WellFounded using (WellFounded; module Subrelation)
     import Relation.Binary.Construct.On as On
 
-    open Acc (λ x → quicksort' {a = a} x .desc)
+    open ByAcc (quicksort' {a = a})
 
     private
+      filter-length : ∀ p (xs : List a) → lengthNat (filter p xs) ≤ lengthNat xs
+      filter-length p [] = ≤-refl
+      filter-length p (x ∷ xs) with p x
+      ... | True  = s≤s (filter-length p xs)
+      ... | False = m≤n⇒m≤1+n (filter-length p xs)
 
-      _≺_ _≼_ : List a → List a → Type
-      _≺_ = _<_ on lengthNat
-      _≼_ = _≤_ on lengthNat
+      @0 lem : ∀ xs {ys} → ys ↜ xs → lengthNat ys < lengthNat xs
+      lem (x ∷ xs) here           = s≤s (filter-length (_<= x) xs)
+      lem (x ∷ xs) (there _ here) = s≤s (filter-length (not ∘ (_<= x)) xs)
 
-      ≺-wellFounded : WellFounded _≺_
-      ≺-wellFounded = On.wellFounded lengthNat <-wellFounded
+    @0 ∀QuicksortAcc : WellFounded _↜_
+    ∀QuicksortAcc =
+      Subrelation.wellFounded (λ {_ xs} → lem xs)
+        (On.wellFounded lengthNat <-wellFounded)
 
-      open All ≺-wellFounded using () renaming (wfRec to ≺-rec)
+    quicksort : List a → List a
+    quicksort xs = runOpenRec xs (∀QuicksortAcc xs)
+    {-# COMPILE AGDA2HS quicksort #-}
 
-      filter≼ : ∀ p xs → filter p xs ≼ xs
-      filter≼ p [] = ≤-refl
-      filter≼ p (x ∷ xs) with p x
-      ... | True  = s≤s (filter≼ p xs)
-      ... | False = ≤-trans (filter≼ p xs) (m≤n+m _ 1)
-
-    ∀QuicksortAcc : ∀ xs → Acc xs
-    ∀QuicksortAcc = ≺-rec _ Acc λ where
-      [] rs → acc tt
-      (x ∷ xs) rs →
-        acc
-          ( rs (s≤s (filter≼ (_<= x) xs))
-          , rs (s≤s (filter≼ (not ∘ (_<= x)) xs))
-          , tt )
-
-  quicksort : ⦃ Ord a ⦄ → List a → List a
-  quicksort xs = runTotal quicksort' xs (∀QuicksortAcc xs)
-  {-# COMPILE AGDA2HS quicksort #-}
+    @0 quicksort-unfold-cons : ∀ x xs
+      → quicksort (x ∷ xs)
+      ≡ (case partition (_<= x) xs of λ (small , big) →
+          quicksort small ++ x ∷ quicksort big)
+    quicksort-unfold-cons x xs = runOpenRec-unfold ∀QuicksortAcc (x ∷ xs)
 
 --------------------------------------------------------------------------------
 -- Example: Paulson's normalisation function for if expressions
@@ -190,17 +171,18 @@ module Norm where
   normaliseDepthBound e = runDepthBound norm 100 e
   {-# COMPILE AGDA2HS normaliseDepthBound #-}
 
+  open ByDom norm
+
   private module @0 _ where
-    open Acc (λ e → norm e .desc)
 
     -- results are normal forms, which terminate again
-    again : ∀ {e} (rs : Acc e) → Acc (result e rs)
-    again {Atom _}            (acc _)                = acc _
-    again {If (Atom _) _ _}   (acc (r₁ , r₂ , _))    = acc (again r₁ , again r₂ , _)
-    again {If (If _ _ _) _ _} (acc (_ , _ , rs , _)) = again rs
+    again : ∀ {e} (rs : Dom e) → Dom (result e rs)
+    again {Atom _}            (dom _)                = dom _
+    again {If (Atom _) _ _}   (dom (r₁ , r₂ , _))    = dom (again r₁ , again r₂ , _)
+    again {If (If _ _ _) _ _} (dom (_ , _ , rs , _)) = again rs
 
-    normTotal : ∀ e → Acc e × (∀ {t f} → Acc t → Acc f → Acc (If e t f))
-    normTotal (Atom _) = acc _ , λ rt rf → acc (rt , rf , _)
+    normTotal : ∀ e → Dom e × (∀ {t f} → Dom t → Dom f → Dom (If e t f))
+    normTotal (Atom _) = dom _ , λ rt rf → dom (rt , rf , _)
     normTotal (If co th el)
       using _   , ifCo ← normTotal co
       using rth , ifTh ← normTotal th
@@ -208,10 +190,10 @@ module Norm where
       = ifCo rth rel , λ rt rf →
         let r₁ = ifTh rt rf
             r₂ = ifEl rt rf
-        in acc (r₁ , r₂ , ifCo (again r₁) (again r₂) , _)
+        in dom (r₁ , r₂ , ifCo (again r₁) (again r₂) , _)
 
   normalise : Expr → Expr
-  normalise e = runTotal norm e (normTotal e .fst)
+  normalise e = runOpenRec e (normTotal e .fst)
   {-# COMPILE AGDA2HS normalise #-}
 
 --------------------------------------------------------------------------------
@@ -241,11 +223,13 @@ module McCarthy where
         pure (_-_ n 10 ⦃ shrink n 10 it ⦄)
   {-# COMPILE AGDA2HS f91' #-}
 
+  open ByAcc f91'
+
   spec91 : Nat → Nat
   spec91 n = 91 + (n ∸ 101)
 
   private module @0 _ where
-    open import GenRec.Total.Correctness
+    open import GenRec.OpenRec.Correctness
 
     spec : Spec Nat (λ _ → Nat)
     spec = record {Pre = λ _ → ⊤; Post = λ n m → m ≡ spec91 n}
@@ -261,9 +245,10 @@ module McCarthy where
           _ refl → s≤s (∸-monoʳ-≤ 100 (m≤n+m∸n n 90)) , _ , λ where
             _ refl → cong (91 +_) (m≤n⇒m∸n≡0 (∸-monoˡ-≤ 90 n≤100))
 
+
   f91 : Nat → Nat
-  f91 n = runTotal f91' n (runTotal-correct f91Invariant n _ .fst)
+  f91 n = runOpenRec n (runOpenRec-correct f91Invariant n _ .fst)
   {-# COMPILE AGDA2HS f91 #-}
 
   @0 f91-correct : ∀ n → f91 n ≡ spec91 n
-  f91-correct n = runTotal-correct f91Invariant n _ .snd
+  f91-correct n = runOpenRec-correct f91Invariant n _ .snd

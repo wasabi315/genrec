@@ -8,12 +8,13 @@ open import Haskell.Law.Eq
 
 open import GenRec.Class
 open import GenRec.DepthBound
-open import GenRec.Total.Correctness using (Spec) public
+open import GenRec.OpenRec.Correctness using (Spec) public
 
 private variable
   i : Type
   o : @0 i → Type
-  p : a → Type
+
+--------------------------------------------------------------------------------
 
 module Correctness (prog : RecProg (DepthBound i o) i o) (spec : Spec i o) where
   open Spec spec

@@ -23,7 +23,7 @@ library
     import:           warnings
     exposed-modules:  GenRec.Class
                     , GenRec.DepthBound
-                    , GenRec.Total
+                    , GenRec.OpenRec
     other-modules:    GenRec.Example
     build-depends:    base >=4.21 && <5
     hs-source-dirs:   lib
