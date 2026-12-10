@@ -2,7 +2,8 @@
 
 General recursion library compatible with `agda2hs`. Extracts to efficient code.
 
-See [GenRec.Example](/src/GenRec/Example.agda) for examples and [lib/](/lib/) for generated Haskell code.
+See [GenRec.Example](/src/GenRec/Example.agda) for examples.
+Browse the [highlighted Agda source](https://wasabi315.github.io/genrec/) and the [generated Haskell code](https://wasabi315.github.io/genrec/haskell/src/GenRec.Example.html) with its [Haddock docs](https://wasabi315.github.io/genrec/haskell/) (run `make lib` to generate it locally).
 
 ## Reference
 

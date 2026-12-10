@@ -1,4 +1,4 @@
-name: Build highlighted Agda code and deploy to GitHub Pages
+name: Build highlighted Agda and generated Haskell code and deploy to GitHub Pages
 
 on:
   # Runs on pushes targeting the default branch
@@ -26,6 +26,7 @@ env:
   AGDA_STDLIB_VERSION: 2.4.1
   AGDA2HS_COMMIT: b0ef14408e63611237a2edf60f420937e62cdc3e
   AGDA_HTML_DIR: html
+  HASKELL_HTML_DIR: html/haskell
 
 jobs:
   build-and-deploy:
@@ -40,7 +41,7 @@ jobs:
             ~/.cabal/store
             ~/.cabal/bin
             ~/.cabal/share
-          key: ${{ runner.os }}-docs-${{ env.GHC_VERSION }}-${{ env.CABAL_VERSION }}-${{ env.AGDA_VERSION }}
+          key: ${{ runner.os }}-docs-${{ env.GHC_VERSION }}-${{ env.CABAL_VERSION }}-${{ env.AGDA_VERSION }}-${{ env.AGDA2HS_COMMIT }}
 
       - name: Install ghc and cabal
         uses: haskell-actions/setup@v2
@@ -51,9 +52,6 @@ jobs:
 
       - name: Put cabal programs in PATH
         run: echo ~/.cabal/bin >> "${GITHUB_PATH}"
-
-      - name: Install Agda
-        run: cabal install Agda-${{ env.AGDA_VERSION }} --overwrite-policy=always
 
       - name: Install agda-stdlib
         run: |
@@ -72,11 +70,29 @@ jobs:
           echo $(pwd)/lib/base/base.agda-lib >> ~/.agda/libraries
           echo $(pwd)/lib/containers/containers.agda-lib >> ~/.agda/libraries
 
+      - name: Install agda2hs
+        # agda2hs is a full Agda, so no separate Agda install is needed.
+        # Pin Agda so a new point release on Hackage can't change the build plan.
+        run: |
+          echo "constraints: Agda ==${{ env.AGDA_VERSION }}" > ~/.agda/agda2hs/cabal.project.local
+          make -C ~/.agda/agda2hs install
+
       - name: Checkout genrec
         uses: actions/checkout@v7
 
       - name: Build docs
-        run: agda --html --html-dir ${{ env.AGDA_HTML_DIR }} src/GenRec.agda
+        working-directory: docs
+        run: agda2hs --disable-backend --html --html-dir ../${{ env.AGDA_HTML_DIR }} index.agda
+
+      - name: Generate Haskell code
+        run: make lib
+
+      - name: Build hyperlinked Haskell source
+        run: |
+          cabal haddock --haddock-hyperlink-source --haddock-internal \
+            --haddock-html-location='https://hackage.haskell.org/package/$pkg-$version/docs'
+          mkdir -p ${{ env.HASKELL_HTML_DIR }}
+          cp -r dist-newstyle/build/*/ghc-*/genrec-*/doc/html/genrec/. ${{ env.HASKELL_HTML_DIR }}
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
