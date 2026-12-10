@@ -19,14 +19,14 @@ import Haskell.Prelude as Hs
 
 private
   functorOf     : ∀ {f} → Hs.DefaultFunctor f → Hs.Functor f
-  applicativeOf : ∀ {f} → Hs.DefaultApplicative f → Hs.Applicative f
+  applicativeOf : ∀ {f} → Hs.ApplicativeFrom<*> f → Hs.Applicative f
   monadOf       : ∀ {m} → Hs.DefaultMonad m → Hs.Monad m
    -- must be in the middle!
   {-# INLINE functorOf     #-}
   {-# INLINE applicativeOf #-}
   {-# INLINE monadOf       #-}
   functorOf d     = record {Hs.DefaultFunctor d}
-  applicativeOf d = record {Hs.DefaultApplicative d}
+  applicativeOf d = record {Hs.ApplicativeFrom<*> d}
   monadOf d       = record {Hs.DefaultMonad d}
 
   pattern _↦_ meth t = clause [] (vArg (proj meth) ∷ []) t
@@ -59,8 +59,8 @@ deriveMonad iF iA iM `pure `bind = do
 
   -- `pure = `pure; mf <*> m = `bind mf (λ f → f <$> m)
   defineFun iA (clause [] [] (def (quote applicativeOf) (vArg (pat-lam
-    ( quote Hs.DefaultApplicative.pure ↦ def `pure []
-    ∷ quote Hs.DefaultApplicative._<*>_ ↦
+    ( quote Hs.ApplicativeFrom<*>.pure ↦ def `pure []
+    ∷ quote Hs.ApplicativeFrom<*>._<*>_ ↦
         prependVLams ("m" ∷ "mf" ∷ [])
           (`bind [ # 1 , vLam "f" (quote Hs._<$>_ [ # 0 , # 1 ]) ])
     ∷ []) []) ∷ [])) ∷ [])

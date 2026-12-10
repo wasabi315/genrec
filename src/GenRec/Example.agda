@@ -96,7 +96,7 @@ module Fib where
 -- Example: Quick sort
 
 module Quicksort where
-  open import Haskell.Data.List
+  open import Haskell.Data.List using (partition)
 
   private
     quicksort' : ⦃ Ord a ⦄ → List a ↬ List a
