@@ -29,6 +29,7 @@ private
   applicativeOf d = record {Hs.ApplicativeFrom<*> d}
   monadOf d       = record {Hs.DefaultMonad d}
 
+  infix -2 _↦_
   pattern _↦_ meth t = clause [] (vArg (proj meth) ∷ []) t
   pattern #_ x = var x []
   pattern _[_,_] x t u = def x (vArg t ∷ vArg u ∷ [])
@@ -46,34 +47,31 @@ deriveMonad iF iA iM `pure `bind = do
   just M ← getType `pure <&> getName ∘ proj₂ ∘ stripPis
     where _ → typeErrorFmt "deriveMonad: cannot find the monad in the type of pure"
   ty ← getType M
-  declareDef (iArg iF) (instanceType (quote Hs.Functor) M ty)
-  declareDef (iArg iA) (instanceType (quote Hs.Applicative) M ty)
-  declareDef (iArg iM) (instanceType (quote Hs.Monad) M ty)
 
-  -- fmap f m = `bind m (`pure ∘ f)
-  defineFun iF (clause [] [] (def (quote functorOf) (vArg (pat-lam
-    ( quote Hs.DefaultFunctor.fmap ↦
-        prependVLams ("m" ∷ "f" ∷ [])
-          (`bind [ # 0 , quote Hs._∘_ [ def `pure [] , # 1 ] ])
-    ∷ []) []) ∷ [])) ∷ [])
+  let define : Name → Name → Name → List Clause → TC ⊤
+      define iX C mkC meths = do
+        declareDef (iArg iX) $ instanceType C M ty
+        defineFun iX $ clause [] [] (def mkC (vArg (pat-lam meths []) ∷ [])) ∷ []
 
-  -- `pure = `pure; mf <*> m = `bind mf (λ f → f <$> m)
-  defineFun iA (clause [] [] (def (quote applicativeOf) (vArg (pat-lam
-    ( quote Hs.ApplicativeFrom<*>.pure ↦ def `pure []
-    ∷ quote Hs.ApplicativeFrom<*>._<*>_ ↦
-        prependVLams ("m" ∷ "mf" ∷ [])
-          (`bind [ # 1 , vLam "f" (quote Hs._<$>_ [ # 0 , # 1 ]) ])
-    ∷ []) []) ∷ [])) ∷ [])
+  define iF (quote Hs.Functor) (quote functorOf) $
+    -- fmap f m = bind m (pure ∘ f)
+    (quote Hs.DefaultFunctor.fmap ↦
+      vLam "f" $ vLam "m" $
+        `bind [ # 0 , quote Hs._∘_ [ def `pure [] , # 1 ] ]) ∷ []
 
-  -- (>>=) = `bind
-  defineFun iM (clause [] [] (def (quote monadOf) (vArg (pat-lam
-    ( quote Hs.DefaultMonad._>>=_ ↦ def `bind []
-    ∷ []) []) ∷ [])) ∷ [])
+  define iA (quote Hs.Applicative) (quote applicativeOf) $
+    (quote Hs.ApplicativeFrom<*>.pure ↦ def `pure []) ∷
+    -- mf <*> m = bind mf (λ f → f <$> m)
+    (quote Hs.ApplicativeFrom<*>._<*>_ ↦
+      vLam "mf" $ vLam "m" $
+        `bind [ # 1 , vLam "f" (quote Hs._<$>_ [ # 0 , # 1 ]) ]) ∷ []
+
+  define iM (quote Hs.Monad) (quote monadOf) $
+    (quote Hs.DefaultMonad._>>=_ ↦ def `bind []) ∷ []
 
 -- also compiled by agda2hs
 deriveMonadHs : Name → Name → Name → Name → Name → TC ⊤
 deriveMonadHs iF iA iM `pure `bind = do
   deriveMonad iF iA iM `pure `bind
-  pragmaCompile "AGDA2HS" iF ""
-  pragmaCompile "AGDA2HS" iA ""
-  pragmaCompile "AGDA2HS" iM ""
+  let compile = flip (pragmaCompile "AGDA2HS") ""
+  compile iF; compile iA; compile iM

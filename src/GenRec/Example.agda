@@ -1,8 +1,18 @@
 module GenRec.Example where
 
-open import Haskell.Prelude hiding (_<_; All; _,_,_) renaming (_,_ to infixr 4 _,_)
-open import Haskell.Law.Equality using (cong)
-open import Haskell.Extra.Sigma renaming (_,_ to infixr 4 _,_)
+open import Haskell.Prelude
+open import Haskell.Prim using (the; it)
+open import Haskell.Data.List using (partition)
+open import Haskell.Law.Equality
+open import Haskell.Extra.Dec
+open import Haskell.Extra.Sigma
+
+open import Data.Nat.Base using (2+; _∸_; s≤s)
+open import Data.Nat.Induction using (<-wellFounded)
+open import Data.Nat.Properties
+open import Induction.WellFounded
+open import Relation.Nullary.Reflects using (ofʸ; ofⁿ)
+import Relation.Binary.Construct.On as On
 
 open import GenRec.Class
 open import GenRec.OpenRec
@@ -12,12 +22,6 @@ open import GenRec.DepthBound
 -- Example: Naive Fibonacci
 
 module Fib where
-  open import Haskell.Prelude using (_<_)
-  open import Haskell.Law.Equality using (cong₂)
-  open import Haskell.Extra.Dec using (ifDec; iDecIsFalse)
-  open import Data.Nat.Base using (2+)
-  open import Induction.WellFounded
-
   private
     fib' : Nat ↬ Nat
     fib' n = ifDec (iDecIsFalse {n < 2})
@@ -50,6 +54,7 @@ module Fib where
   @0 fib-unfold : ∀ n → fib (2+ n) ≡ fib (suc n) + fib n
   fib-unfold n = runOpenRec-unfold ∀FibAcc (2+ n)
 
+  -- definitional in this specific example!
   _ : ∀ n → fib (2+ n) ≡ fib (suc n) + fib n
   _ = λ _ → refl
 
@@ -96,8 +101,6 @@ module Fib where
 -- Example: Quick sort
 
 module Quicksort where
-  open import Haskell.Data.List using (partition)
-
   private
     quicksort' : ⦃ Ord a ⦄ → List a ↬ List a
     quicksort' [] = pure []
@@ -113,10 +116,9 @@ module Quicksort where
   {-# COMPILE AGDA2HS quicksortDepthBound #-}
 
   module _ ⦃ _ : Ord a ⦄ where
-    open import Data.Nat.Base using (_<_; _≤_; s≤s)
+    open import Data.Nat.Base as ℕ using (_≤_; s≤s)
     open import Data.Nat.Induction using (<-wellFounded)
     open import Data.Nat.Properties using (≤-refl; m≤n⇒m≤1+n)
-    open import Induction.WellFounded using (WellFounded; module Subrelation)
     import Relation.Binary.Construct.On as On
 
     open ByAcc (quicksort' {a = a})
@@ -128,7 +130,7 @@ module Quicksort where
       ... | True  = s≤s (filter-length p xs)
       ... | False = m≤n⇒m≤1+n (filter-length p xs)
 
-      @0 lem : ∀ xs {ys} → ys ↜ xs → lengthNat ys < lengthNat xs
+      @0 lem : ∀ xs {ys} → ys ↜ xs → lengthNat ys ℕ.< lengthNat xs
       lem (x ∷ xs) here           = s≤s (filter-length (_<= x) xs)
       lem (x ∷ xs) (there _ here) = s≤s (filter-length (not ∘ (_<= x)) xs)
 
@@ -155,7 +157,6 @@ module Norm where
   data Expr : Type where
     Atom : String → Expr
     If   : (co th el : Expr) → Expr
-
   {-# COMPILE AGDA2HS Expr deriving (Show) #-}
 
   private
@@ -178,15 +179,14 @@ module Norm where
   open ByDom norm
 
   private module @0 _ where
-
     -- results are normal forms, which terminate again
     again : ∀ {e} (rs : Dom e) → Dom (result e rs)
-    again {Atom _}            (dom _)                = dom _
-    again {If (Atom _) _ _}   (dom (r₁ , r₂ , _))    = dom (again r₁ , again r₂ , _)
-    again {If (If _ _ _) _ _} (dom (_ , _ , rs , _)) = again rs
+    again {Atom _}            (dom _)                    = dom _
+    again {If (Atom _) _ _}   (dom (r₁ , (r₂ , _)))      = dom (again r₁ , (again r₂ , _))
+    again {If (If _ _ _) _ _} (dom (_ , (_ , (rs , _)))) = again rs
 
     normTotal : ∀ e → Dom e × (∀ {t f} → Dom t → Dom f → Dom (If e t f))
-    normTotal (Atom _) = dom _ , λ rt rf → dom (rt , rf , _)
+    normTotal (Atom _) = dom _ , λ rt rf → dom (rt , (rf , _))
     normTotal (If co th el)
       using _   , ifCo ← normTotal co
       using rth , ifTh ← normTotal th
@@ -194,7 +194,7 @@ module Norm where
       = ifCo rth rel , λ rt rf →
         let r₁ = ifTh rt rf
             r₂ = ifEl rt rf
-        in dom (r₁ , r₂ , ifCo (again r₁) (again r₂) , _)
+        in dom (r₁ , (r₂ , (ifCo (again r₁) (again r₂) , _)))
 
   normalise : Expr → Expr
   normalise e = runOpenRec e (normTotal e .fst)
@@ -204,24 +204,15 @@ module Norm where
 -- Example: McCarthy's 91 function
 
 module McCarthy where
-  open import Haskell.Prelude using () renaming (_<_ to _<ᵇ_)
-  open import Haskell.Prim using (the; it)
-
-  open import Data.Nat.Base using (_∸_; s≤s)
-  open import Data.Nat.Properties
-  open import Relation.Nullary.Reflects using (ofʸ; ofⁿ)
-  open import Data.Nat.Induction using (<-wellFounded)
-  import Relation.Binary.Construct.On as On
-
   private
-    @0 shrink : ∀ n m {k} → (n <ᵇ m + k) ≡ False → IsFalse (n <ᵇ m)
+    @0 shrink : ∀ n m {k} → (n < m + k) ≡ False → IsFalse (n < m)
     shrink _       zero    _ = it
     shrink (suc n) (suc m) h = shrink n m h
     shrink zero    (suc m) ()
 
     f91' : Nat ↬ Nat
     f91' n =
-      if n <ᵇ 101 then
+      if n < 101 then
         (do r ← recurse (11 + n); recurse (the Nat r))
       else
         pure (_-_ n 10 ⦃ shrink n 10 it ⦄)
@@ -241,14 +232,13 @@ module McCarthy where
     open TotalCorrectness f91' spec (On.wellFounded (101 ∸_) <-wellFounded) public
 
     f91Invariant : Invariant
-    f91Invariant n _ with n <ᵇ 101 | <ᵇ-reflects-< n 101
+    f91Invariant n _ with n < 101 | <ᵇ-reflects-< n 101
     ... | False | ofⁿ n≮101 = +-∸-assoc 91 (≮⇒≥ n≮101)
     ... | True  | ofʸ (s≤s n≤100)
       rewrite ∸-suc n≤100 | m≤n⇒m∸n≡0 (m≤n⇒m≤1+n n≤100)
-      = s≤s (∸-monoˡ-≤ n (m≤m+n 90 10)) , _ , λ where
-          _ refl → s≤s (∸-monoʳ-≤ 100 (m≤n+m∸n n 90)) , _ , λ where
-            _ refl → cong (91 +_) (m≤n⇒m∸n≡0 (∸-monoˡ-≤ 90 n≤100))
-
+      = s≤s (∸-monoˡ-≤ n (m≤m+n 90 10)) , (_ , λ where
+          _ refl → s≤s (∸-monoʳ-≤ 100 (m≤n+m∸n n 90)) , (_ , λ where
+            _ refl → cong (91 +_) (m≤n⇒m∸n≡0 (∸-monoˡ-≤ 90 n≤100))))
 
   f91 : Nat → Nat
   f91 n = runOpenRec n (runOpenRec-correct f91Invariant n _ .fst)

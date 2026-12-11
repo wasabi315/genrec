@@ -25,8 +25,8 @@ private record OpenRecInner (@0 body : Free i o a) : Type where
   no-eta-equality
   field
     run : ∀ {@0 bodyOf} (let open Graph bodyOf)
-      → (∀ y → @0 Calls body y → ∃ _ (Graph (bodyOf y)))
-      → ∃ _ (Graph body)
+      → (∀ y → @0 (body ↝ y) → ∃ _ (bodyOf y ⇓_))
+      → ∃ _ (body ⇓_)
 
 record OpenRec (i : Type) (o : @0 i → Type) (a : Type) : Type where
   no-eta-equality
@@ -57,7 +57,7 @@ private
         let open Graph bodyOf
             x ⟨ p ⟩ = m .unOpenRec .run (λ y r → self y (left r))
             z ⟨ q ⟩ = k x .unOpenRec .run (λ y r → self y (right p r))
-        in z ⟨ bind p q ⟩
+        in z ⟨ p ▷ q ⟩
   {-# COMPILE AGDA2HS bindOpenRec #-}
 
   recurseOpenRec : (x : i) → OpenRec i o (o x)
@@ -87,23 +87,18 @@ instance
 
 module ByAcc (prog : RecProg (OpenRec i o) i o) where
   private open module G = Graph (λ x → prog x .body)
-  open G public using (Graph; ε; _,_; Calls; here; there)
-
-  -- evaluating at 'x' can make a recursive call at 'y'
-  @0 _↜_ : i → i → Type
-  y ↜ x = Calls (prog x .body) y
+  open G public using (Graph; _⇓_; ε; _,_; Calls; _↝_; here; there; _↜_)
 
   -- run 'prog' at 'x', given 'x' is accessible under the call relation
   runOpenRec : ∀ x → @0 Acc _↜_ x → o x
   runOpenRec = λ x rs → go x rs .value
     module RunOpenRec where
-      go : ∀ x → @0 Acc _↜_ x → ∃ _ (Graph (prog x .body))
+      go : ∀ x → @0 Acc _↜_ x → ∃ _ (prog x .body ⇓_)
       go x (acc rs) = prog x .unOpenRec .run λ y p → go y (rs p)
-
   {-# COMPILE AGDA2HS runOpenRec #-}
   {-# FOREIGN AGDA2HS {-# INLINE runOpenRec #-} #-}
 
-  @0 runOpenRec-sound : ∀ {x} (rs : Acc _↜_ x) → Graph (prog x .body) (runOpenRec x rs)
+  @0 runOpenRec-sound : ∀ {x} (rs : Acc _↜_ x) → prog x .body ⇓ runOpenRec x rs
   runOpenRec-sound rs = RunOpenRec.go _ rs .proof
 
   @0 runOpenRec-unfold : ∀ (wf : WellFounded _↜_) x →
@@ -111,8 +106,8 @@ module ByAcc (prog : RecProg (OpenRec i o) i o) where
   runOpenRec-unfold wf x =
     deterministic (runOpenRec-sound (wf x)) (go (prog x .body))
     where
-      go : (m : Free i o a) → Graph m (evalFree (λ y → runOpenRec y (wf y)) m)
-      go (Pure _) = ε
+      go : (m : Free i o a) → m ⇓ evalFree (λ y → runOpenRec y (wf y)) m
+      go (Pure _)   = ε
       go (Call y k) = runOpenRec-sound (wf y) , go (k (runOpenRec y (wf y)))
 
 --------------------------------------------------------------------------------
@@ -120,26 +115,7 @@ module ByAcc (prog : RecProg (OpenRec i o) i o) where
 module ByDom (prog : RecProg (OpenRec i o) i o) where
   open Dom (λ x → prog x .body) public
   private open module M = ByAcc prog hiding (runOpenRec; runOpenRec-unfold)
-
-  graph-result : ∀ {x} (rs : Dom x) {v} → Graph (prog x .body) v → result _ rs ≡ v
-  graph-resultStep : ∀ (m : Free i o a) (rs : DomStep m) {v} → Graph m v → resultStep m rs ≡ v
-
-  graph-result (dom rs) p = graph-resultStep (prog _ .body) rs p
-
-  graph-resultStep (Pure _) tt ε = refl
-  graph-resultStep (Call x k) (rs₁ , rs₂) (p , q)
-    rewrite graph-result rs₁ p
-    = graph-resultStep (k _) rs₂ q
-
-  toAcc : ∀ {x} → Dom x → Acc _↜_ x
-  toAccStep : (m : Free i o a) → DomStep m → (∀ {y} → Calls m y → Acc _↜_ y)
-
-  toAcc (dom rs) = acc (toAccStep (prog _ .body) rs)
-
-  toAccStep (Call y k) (rs₁ , rs₂) here = toAcc rs₁
-  toAccStep (Call y k) (dom rs , ks) (there p q)
-    rewrite graph-resultStep (prog y .body) rs p
-    = toAccStep (k _) ks q
+  open DomToAcc (λ x → prog x .body)
 
   runOpenRec : ∀ x → @0 Dom x → o x
   runOpenRec x rs = M.runOpenRec x (toAcc rs)

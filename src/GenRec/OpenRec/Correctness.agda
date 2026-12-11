@@ -39,8 +39,8 @@ module @0 PartialCorrectness (prog : RecProg (OpenRec i o) i o) (spec : Spec i o
 
   module _ (inv : Invariant) where
 
-    sound : ∀ x {v} → Graph (prog x .body) v → Pre x → Post x v
-    soundStep : ∀ x (m : Free i o (o x)) {v} → Graph m v → InvariantStep x m → Post x v
+    sound : ∀ x {v} → (prog x .body ⇓ v) → Pre x → Post x v
+    soundStep : ∀ x m {v} → (m ⇓ v) → InvariantStep x m → Post x v
 
     sound x p h = soundStep x (prog x .body) p (inv x h)
 
@@ -73,7 +73,7 @@ module @0 TotalCorrectness
   module _ (inv : Invariant) where
 
     private
-      weaken : ∀ x (m : Free i o (o x)) → InvariantStep x m → P.InvariantStep x m
+      weaken : ∀ x m → InvariantStep x m → P.InvariantStep x m
       weaken x (Pure _)   h              = h
       weaken x (Call y k) (_ , (p , hs)) = p , λ z q → weaken x (k z) (hs z q)
 
@@ -83,7 +83,7 @@ module @0 TotalCorrectness
       term : ∀ x → Acc _≺_ x → Pre x → Acc _↜_ x
       termStep : ∀ x → WfRec _≺_ (Acc _≺_) x
         → (m : Free i o (o x)) → InvariantStep x m
-        → ∀ {y} → Calls m y → Acc _↜_ y
+        → ∀ {y} → m ↝ y → Acc _↜_ y
 
       term x (acc rs) p = acc (termStep x rs (prog x .body) (inv x p))
 
