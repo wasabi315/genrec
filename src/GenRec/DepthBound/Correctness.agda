@@ -20,7 +20,7 @@ module Correctness (prog : RecProg (DepthBound i o) i o) (spec : Spec i o) where
   open Spec spec
 
   Correct : (∀ x → Maybe (o x)) → Type
-  Correct prog = ∀ x {y} → Pre x → prog x ≡ Just y → Post x y
+  Correct self = ∀ x {y} → Pre x → self x ≡ Just y → Post x y
 
   Invariant : Type
   Invariant = ∀ {self} (ih : Correct self) → Correct (λ x → prog x .unDepthBound self)

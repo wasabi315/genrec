@@ -7,7 +7,7 @@ open import Haskell.Law.Equality
 open import Haskell.Extra.Dec
 open import Haskell.Extra.Sigma
 
-open import Data.Nat.Base using (2+; _∸_; s≤s)
+open import Data.Nat.Base using (2+; _∸_; _≤_; s≤s)
 open import Data.Nat.Induction using (<-wellFounded)
 open import Data.Nat.Properties
 open import Induction.WellFounded
@@ -44,8 +44,8 @@ module Fib where
     ∀FibAcc 0      = acc λ ()
     ∀FibAcc 1      = acc λ ()
     ∀FibAcc (2+ n) = acc λ where
-      here           → ∀FibAcc (suc n)
-      (there _ here) → ∀FibAcc n
+      ∙       → ∀FibAcc (suc n)
+      (_ , ∙) → ∀FibAcc n
 
   fib : Nat → Nat
   fib n = runOpenRec n (∀FibAcc n)
@@ -116,11 +116,6 @@ module Quicksort where
   {-# COMPILE AGDA2HS quicksortDepthBound #-}
 
   module _ ⦃ _ : Ord a ⦄ where
-    open import Data.Nat.Base as ℕ using (_≤_; s≤s)
-    open import Data.Nat.Induction using (<-wellFounded)
-    open import Data.Nat.Properties using (≤-refl; m≤n⇒m≤1+n)
-    import Relation.Binary.Construct.On as On
-
     open ByAcc (quicksort' {a = a})
 
     private
@@ -130,14 +125,11 @@ module Quicksort where
       ... | True  = s≤s (filter-length p xs)
       ... | False = m≤n⇒m≤1+n (filter-length p xs)
 
-      @0 lem : ∀ xs {ys} → ys ↜ xs → lengthNat ys ℕ.< lengthNat xs
-      lem (x ∷ xs) here           = s≤s (filter-length (_<= x) xs)
-      lem (x ∷ xs) (there _ here) = s≤s (filter-length (not ∘ (_<= x)) xs)
-
-    @0 ∀QuicksortAcc : WellFounded _↜_
-    ∀QuicksortAcc =
-      Subrelation.wellFounded (λ {_ xs} → lem xs)
-        (On.wellFounded lengthNat <-wellFounded)
+      @0 ∀QuicksortAcc : WellFounded _↜_
+      ∀QuicksortAcc =
+        flip Subrelation.wellFounded (On.wellFounded lengthNat <-wellFounded) λ where
+          {_} {x ∷ xs} ∙       → s≤s (filter-length (_<= x) xs)
+          {_} {x ∷ xs} (_ , ∙) → s≤s (filter-length (not ∘ (_<= x)) xs)
 
     quicksort : List a → List a
     quicksort xs = runOpenRec xs (∀QuicksortAcc xs)
@@ -165,11 +157,11 @@ module Norm where
     norm (If (Atom s) th el) = do
       th' ← recurse th
       el' ← recurse el
-      pure (If (Atom s) th' el')
+      pure $ If (Atom s) th' el'
     norm (If (If co th' el') th el) = do
-      e₁ ← recurse (If th' th el)
-      e₂ ← recurse (If el' th el)
-      recurse (If co e₁ e₂)
+      e₁ ← recurse $ If th' th el
+      e₂ ← recurse $ If el' th el
+      recurse $ If co e₁ e₂
   {-# COMPILE AGDA2HS norm #-}
 
   normaliseDepthBound : Expr → Maybe Expr
@@ -178,14 +170,14 @@ module Norm where
 
   open ByDom norm
 
-  private module @0 _ where
+  private
     -- results are normal forms, which terminate again
     again : ∀ {e} (rs : Dom e) → Dom (result e rs)
     again {Atom _}            (dom _)                    = dom _
     again {If (Atom _) _ _}   (dom (r₁ , (r₂ , _)))      = dom (again r₁ , (again r₂ , _))
     again {If (If _ _ _) _ _} (dom (_ , (_ , (rs , _)))) = again rs
 
-    normTotal : ∀ e → Dom e × (∀ {t f} → Dom t → Dom f → Dom (If e t f))
+    @0 normTotal : ∀ e → Dom e × (∀ {t f} → Dom t → Dom f → Dom (If e t f))
     normTotal (Atom _) = dom _ , λ rt rf → dom (rt , (rf , _))
     normTotal (If co th el)
       using _   , ifCo ← normTotal co
@@ -236,9 +228,9 @@ module McCarthy where
     ... | False | ofⁿ n≮101 = +-∸-assoc 91 (≮⇒≥ n≮101)
     ... | True  | ofʸ (s≤s n≤100)
       rewrite ∸-suc n≤100 | m≤n⇒m∸n≡0 (m≤n⇒m≤1+n n≤100)
-      = s≤s (∸-monoˡ-≤ n (m≤m+n 90 10)) , (_ , λ where
-          _ refl → s≤s (∸-monoʳ-≤ 100 (m≤n+m∸n n 90)) , (_ , λ where
-            _ refl → cong (91 +_) (m≤n⇒m∸n≡0 (∸-monoˡ-≤ 90 n≤100))))
+      = s≤s (∸-monoˡ-≤ n (m≤m+n 90 10)) , _ , λ where
+          _ refl → s≤s (∸-monoʳ-≤ 100 (m≤n+m∸n n 90)) , _ , λ where
+            _ refl → cong (91 +_) (m≤n⇒m∸n≡0 (∸-monoˡ-≤ 90 n≤100))
 
   f91 : Nat → Nat
   f91 n = runOpenRec n (runOpenRec-correct f91Invariant n _ .fst)

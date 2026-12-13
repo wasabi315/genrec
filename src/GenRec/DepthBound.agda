@@ -23,16 +23,16 @@ record DepthBound (i : Type) (o : @0 i → Type) (a : Type) : Type where
 open DepthBound public
 {-# COMPILE AGDA2HS DepthBound newtype #-}
 
-module _ (f : RecProg (DepthBound i o) i o) where
+module _ (prog : RecProg (DepthBound i o) i o) where
 
   runDepthBound : Nat → ∀ x → Maybe (o x)
   runDepthBound = λ d → go (suc d)
     module RunDepthBound where mutual
-      go   : Nat → ∀ x → Maybe (o x)
+      go : Nat → ∀ x → Maybe (o x)
       go d x = ifDec (d ≟ 0) Nothing λ ⦃ d≠0 ⦄ → step x (predNat d d≠0)
 
       step : ∀ {@0 d} x → ∃ Nat (λ d′ → d ≡ suc d′) → Maybe (o x)
-      step x (d ⟨ refl ⟩) = f x .unDepthBound (go d)
+      step x (d ⟨ refl ⟩) = prog x .unDepthBound (go d)
   {-# COMPILE AGDA2HS runDepthBound #-}
   {-# FOREIGN AGDA2HS {-# INLINE runDepthBound #-} #-}
 

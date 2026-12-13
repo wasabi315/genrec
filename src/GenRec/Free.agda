@@ -30,8 +30,8 @@ private
   pureFree = Pure
 
   bindFree : Free i o a → (a → Free i o b) → Free i o b
-  bindFree (Pure a)   k = k a
-  bindFree (Call x j) k = Call x λ o → bindFree (j o) k
+  bindFree (Pure v)   k = k v
+  bindFree (Call x j) k = Call x λ v → bindFree (j v) k
 
 unquoteDecl iFunctorFree iApplicativeFree iMonadFree =
   deriveMonad iFunctorFree iApplicativeFree iMonadFree
@@ -70,22 +70,20 @@ module @0 Graph (@0 bodyOf : ∀ x → Free i o (o x)) where
   data Calls {a : Type} : Free i o a → i → Type
   _↝_ = Calls
   data Calls where
-    here  : ∀ {x k} → (Call x k ↝ x)
-    there : ∀ {x k v y} → (bodyOf x ⇓ v) → (k v ↝ y) → (Call x k ↝ y)
+    ∙   : ∀ {x k} → (Call x k ↝ x)
+    _,_ : ∀ {x k v y} → (bodyOf x ⇓ v) → (k v ↝ y) → (Call x k ↝ y)
 
   -- evaluating at 'x' can make a call at 'y'
   _↜_ : i → i → Type
   y ↜ x = bodyOf x ↝ y
 
-  left : ∀ {m : Free i o a} {k : a → Free i o b} {x}
-    → (m ↝ x) → ((m >>= k) ↝ x)
-  left here        = here
-  left (there p q) = there p (left q)
+  bindˡ : ∀ {m} {k : a → Free i o b} {x} → (m ↝ x) → ((m >>= k) ↝ x)
+  bindˡ ∙       = ∙
+  bindˡ (p , q) = p , bindˡ q
 
-  right : ∀ {m : Free i o a} {k : a → Free i o b} {x v}
-    → (m ⇓ v) → (k v ↝ x) → ((m >>= k) ↝ x)
-  right ε       r = r
-  right (p , q) r = there p (right q r)
+  bindʳ : ∀ {m} {k : a → Free i o b} {x v} → (m ⇓ v) → (k v ↝ x) → ((m >>= k) ↝ x)
+  bindʳ ε       r = r
+  bindʳ (p , q) r = p , bindʳ q r
 
 --------------------------------------------------------------------------------
 -- Inductive-recursive Bove-Capretta predicate
@@ -145,7 +143,7 @@ module @0 DomToAcc (@0 bodyOf : ∀ x → Free i o (o x)) where
 
   toAcc (dom rs) = acc (toAccStep (bodyOf _) rs)
 
-  toAccStep (Call y k) (rs₁ , rs₂) here = toAcc rs₁
-  toAccStep (Call y k) (rs₁ , rs₂) (there p q)
+  toAccStep (Call y k) (rs₁ , rs₂) ∙ = toAcc rs₁
+  toAccStep (Call y k) (rs₁ , rs₂) (p , q)
     rewrite graph-result rs₁ p
     = toAccStep (k _) rs₂ q

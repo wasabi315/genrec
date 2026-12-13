@@ -4,7 +4,7 @@ open import Haskell.Prelude
 open import Haskell.Extra.Sigma
 open import Haskell.Extra.Erase
 open import Haskell.Extra.Refinement
-open import Haskell.Law.Equality using (subst; cong; sym)
+open import Haskell.Law.Equality using (cong; sym)
 
 open import Induction.WellFounded
 
@@ -55,8 +55,8 @@ private
         → OpenRecInner (m .body >>= λ x → k x .body)
       go m k .run {bodyOf} self =
         let open Graph bodyOf
-            x ⟨ p ⟩ = m .unOpenRec .run (λ y r → self y (left r))
-            z ⟨ q ⟩ = k x .unOpenRec .run (λ y r → self y (right p r))
+            x ⟨ p ⟩ = m .unOpenRec .run (λ y r → self y (bindˡ r))
+            z ⟨ q ⟩ = k x .unOpenRec .run (λ y r → self y (bindʳ p r))
         in z ⟨ p ▷ q ⟩
   {-# COMPILE AGDA2HS bindOpenRec #-}
 
@@ -66,7 +66,7 @@ private
       go : (x : i) → OpenRecInner {i} {o} (recurse x)
       go x .run {bodyOf} self =
         let open Graph bodyOf
-            z ⟨ p ⟩ = self x here
+            z ⟨ p ⟩ = self x ∙
         in z ⟨ p , ε ⟩
   {-# COMPILE AGDA2HS recurseOpenRec #-}
 
@@ -87,7 +87,7 @@ instance
 
 module ByAcc (prog : RecProg (OpenRec i o) i o) where
   private open module G = Graph (λ x → prog x .body)
-  open G public using (Graph; _⇓_; ε; _,_; Calls; _↝_; here; there; _↜_)
+  open G public using (Graph; _⇓_; ε; _,_; Calls; _↝_; ∙; _↜_)
 
   -- run 'prog' at 'x', given 'x' is accessible under the call relation
   runOpenRec : ∀ x → @0 Acc _↜_ x → o x

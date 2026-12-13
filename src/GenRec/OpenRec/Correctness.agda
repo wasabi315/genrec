@@ -35,7 +35,7 @@ module @0 PartialCorrectness (prog : RecProg (OpenRec i o) i o) (spec : Spec i o
   Invariant = ∀ x → Pre x → InvariantStep x (prog x .body)
 
   InvariantStep x (Pure y)   = Post x y
-  InvariantStep x (Call y d) = Pre y × (∀ z → Post y z → InvariantStep x (d z))
+  InvariantStep x (Call y k) = Pre y × (∀ z → Post y z → InvariantStep x (k z))
 
   module _ (inv : Invariant) where
 
@@ -60,7 +60,6 @@ module @0 TotalCorrectness
   where
   open ByAcc prog
   open Spec spec
-  private module P = PartialCorrectness prog spec
 
   Invariant : Type
   InvariantStep : ∀ x (body : Free i o (o x)) → Type
@@ -68,30 +67,27 @@ module @0 TotalCorrectness
   Invariant = ∀ x → Pre x → InvariantStep x (prog x .body)
 
   InvariantStep x (Pure y)   = Post x y
-  InvariantStep x (Call y d) = y ≺ x × (Pre y × (∀ z → Post y z → InvariantStep x (d z)))
+  InvariantStep x (Call y k) = y ≺ x × Pre y × (∀ z → Post y z → InvariantStep x (k z))
 
   module _ (inv : Invariant) where
 
     private
-      weaken : ∀ x m → InvariantStep x m → P.InvariantStep x m
-      weaken x (Pure _)   h              = h
-      weaken x (Call y k) (_ , (p , hs)) = p , λ z q → weaken x (k z) (hs z q)
+      CorrectStep : ∀ x → Free i o (o x) → Type
+      CorrectStep x m = (∀ {y} → (m ↝ y) → Acc _↜_ y) × (∀ {v} → (m ⇓ v) → Post x v)
 
-      pinv : P.Invariant
-      pinv x p = weaken x (prog x .body) (inv x p)
+      Correct : i → Type
+      Correct x = Pre x → CorrectStep x (prog x .body)
 
-      term : ∀ x → Acc _≺_ x → Pre x → Acc _↜_ x
-      termStep : ∀ x → WfRec _≺_ (Acc _≺_) x
-        → (m : Free i o (o x)) → InvariantStep x m
-        → ∀ {y} → m ↝ y → Acc _↜_ y
+      step : ∀ {x m} → WfRec _≺_ Correct x → InvariantStep x m → CorrectStep x m
+      step ih h .snd ε = h
+      step ih (lt , h , hs) .fst ∙       = acc (ih lt h .fst)
+      step ih (lt , h , hs) .fst (p , q) = step ih (hs _ (ih lt h .snd p)) .fst q
+      step ih (lt , h , hs) .snd (p , q) = step ih (hs _ (ih lt h .snd p)) .snd q
 
-      term x (acc rs) p = acc (termStep x rs (prog x .body) (inv x p))
-
-      termStep x rs (Call y k) (h , (p , _)) here = term y (rs h) p
-      termStep x rs (Call y k) (_ , (p , hs)) (there q r) =
-        termStep x rs (k _) (hs _ (P.sound pinv y q p)) r
+      correct : ∀ x → Correct x
+      correct = All.wfRec wf _ Correct λ x ih p → step ih (inv x p)
 
     runOpenRec-correct : ∀ x → Pre x → Σ[ rs ∈ Acc _↜_ x ] Post x (runOpenRec x rs)
-    runOpenRec-correct x p =
-      let rs = term x (wf x) p
-      in rs , P.runOpenRec-correct pinv x rs p
+    runOpenRec-correct x h =
+      let p , q = correct x h
+      in acc p , q (runOpenRec-sound (acc p))
